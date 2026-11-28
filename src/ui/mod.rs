@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use windows::Win32::{
   Foundation::{HWND, LPARAM, LRESULT, WPARAM},
   UI::{
-    Input::KeyboardAndMouse::GetActiveWindow,
+    Input::KeyboardAndMouse::{GetActiveWindow, GetAsyncKeyState, VK_RBUTTON},
     Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
     WindowsAndMessaging::{
       MB_ICONERROR, MB_OK, MessageBoxA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
@@ -169,6 +169,13 @@ impl ImguiRenderLoop for RenderLoop {
   }
 
   fn before_render(&mut self, ctx: &mut imgui::Context, _render_context: &mut dyn RenderContext) {
+    let right_mouse_down = unsafe { GetAsyncKeyState(VK_RBUTTON.0 as i32) } < 0;
+    RIGHT_MOUSE_DOWN.store(right_mouse_down, Ordering::Relaxed);
+    if !right_mouse_down {
+      // A raw-input press can reach ImGui while the release is filtered out.
+      ctx.io_mut().add_mouse_button_event(imgui::MouseButton::Right, false);
+    }
+
     let io = ctx.io();
 
     if io.want_capture_mouse {
