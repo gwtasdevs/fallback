@@ -178,7 +178,9 @@ impl ImguiRenderLoop for RenderLoop {
       return;
     }
 
-    if let Some(config) = self.config.as_ref() {
+    if let Some(config) = self.config.as_ref()
+      && config.compass.enabled
+    {
       let [x, y] = io.mouse_pos;
 
       let [center_x, center_y] = config.compass.position;
