@@ -16,10 +16,11 @@ use tokio_util::sync::CancellationToken;
 use windows::Win32::{
   Foundation::{HWND, LPARAM, LRESULT, WPARAM},
   UI::{
-    Input::KeyboardAndMouse::GetActiveWindow,
+    Input::KeyboardAndMouse::{GetActiveWindow, GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
     Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
     WindowsAndMessaging::{
-      MB_ICONERROR, MB_OK, MessageBoxA, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
+      GetSystemMetrics, MB_ICONERROR, MB_OK, MessageBoxA, SM_SWAPBUTTON, WM_ACTIVATEAPP, WM_CAPTURECHANGED,
+      WM_CONTEXTMENU, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_NCRBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
     },
   },
 };
@@ -42,8 +43,8 @@ const FA_FONT: &[u8] = include_bytes!(concat!(
 ));
 static DEFAULT_SCRIPTS: include_dir::Dir<'_> = include_dir::include_dir!("$CARGO_MANIFEST_DIR/default_scripts");
 
-static IMGUI_CAPTURING_MOUSE: AtomicBool = AtomicBool::new(false);
-static RIGHT_MOUSE_DOWN: AtomicBool = AtomicBool::new(false);
+static IS_IMGUI_CAPTURING_MOUSE: AtomicBool = AtomicBool::new(false);
+static IS_RIGHT_MOUSE_DOWN: AtomicBool = AtomicBool::new(false);
 
 const WND_PROC_HOOK_SUBCLASS_ID: usize = 17563;
 
@@ -146,37 +147,40 @@ impl ImguiRenderLoop for RenderLoop {
     }
   }
 
-  fn before_wnd_proc(&self, _hwnd: HWND, umsg: u32, _wparam: WPARAM, _lparam: LPARAM) -> hudhook::BeforeWndProc {
-    match umsg {
-      WM_RBUTTONDOWN => {
-        RIGHT_MOUSE_DOWN.store(true, Ordering::Relaxed);
-        hudhook::BeforeWndProc::Break
-      }
-      WM_RBUTTONUP => {
-        RIGHT_MOUSE_DOWN.store(false, Ordering::Relaxed);
-        hudhook::BeforeWndProc::Break
-      }
-      _ => {
-        // If the right mouse button is down then the user is panning the camera,
-        // so do not send any mouse or key events to imgui.
-        if RIGHT_MOUSE_DOWN.load(Ordering::Relaxed) {
-          hudhook::BeforeWndProc::Break
+  fn before_wnd_proc(&self, _hwnd: HWND, _umsg: u32, _wparam: WPARAM, _lparam: LPARAM) -> hudhook::BeforeWndProc {
+    if IS_RIGHT_MOUSE_DOWN.load(Ordering::Relaxed) {
+      // If the right mouse button is down then the user is panning the camera,
+      // so do not send any mouse or key events to imgui.
+
+      // check the hardware state of the mouse button to make sure that the right mouse button really is down.
+      let vk = unsafe {
+        if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+          VK_LBUTTON
         } else {
-          hudhook::BeforeWndProc::Continue
+          VK_RBUTTON
         }
+      };
+      let is_right_mouse_down = unsafe { GetAsyncKeyState(vk.0 as i32) < 0 };
+
+      if is_right_mouse_down {
+        return hudhook::BeforeWndProc::Break;
       }
     }
+
+    hudhook::BeforeWndProc::Continue
   }
 
   fn before_render(&mut self, ctx: &mut imgui::Context, _render_context: &mut dyn RenderContext) {
     let io = ctx.io();
 
     if io.want_capture_mouse {
-      IMGUI_CAPTURING_MOUSE.store(true, Ordering::Relaxed);
+      IS_IMGUI_CAPTURING_MOUSE.store(true, Ordering::Relaxed);
       return;
     }
 
-    if let Some(config) = self.config.as_ref() {
+    if let Some(config) = self.config.as_ref()
+      && config.compass.enabled
+    {
       let [x, y] = io.mouse_pos;
 
       let [center_x, center_y] = config.compass.position;
@@ -184,12 +188,12 @@ impl ImguiRenderLoop for RenderLoop {
       let min_bounds = [center_x - radius, center_y - radius];
       let max_bounds = [center_x + radius, center_y + radius];
       if x >= min_bounds[0] && x <= max_bounds[0] && y >= min_bounds[1] && y <= max_bounds[1] {
-        IMGUI_CAPTURING_MOUSE.store(true, Ordering::Relaxed);
+        IS_IMGUI_CAPTURING_MOUSE.store(true, Ordering::Relaxed);
         return;
       }
     }
 
-    IMGUI_CAPTURING_MOUSE.store(false, Ordering::Relaxed);
+    IS_IMGUI_CAPTURING_MOUSE.store(false, Ordering::Relaxed);
   }
 
   fn render(&mut self, ui: &mut imgui::Ui) {
@@ -459,17 +463,29 @@ unsafe extern "system" fn wnd_proc_hook(
   _id_subclass: usize,
   _ref_data: usize,
 ) -> LRESULT {
-  // Block left mouse clicks if the imgui window is affected by them, unless the right mouse button is down.
-  // This is to allow the user to walk by holding right+left mouse buttons, even whilst hovered over the imgui
-  // window.
-  if IMGUI_CAPTURING_MOUSE.load(Ordering::Relaxed) && !RIGHT_MOUSE_DOWN.load(Ordering::Relaxed) {
-    match msg {
-      WM_LBUTTONDBLCLK | WM_LBUTTONDOWN | WM_LBUTTONUP => {
+  match msg {
+    WM_LBUTTONDBLCLK | WM_LBUTTONDOWN => {
+      // Block a left mouse click message from reaching Guild Wars if:
+      // 1. the mouse is hovering over an imgui window, and
+      // 2. the right mouse button is not held down.
+      // This is to prevent clicks intended for imgui from affecting the game, but still allows the user
+      // to walk by holding right+left mouse buttons, even whilst hovered over the imgui window.
+      if IS_IMGUI_CAPTURING_MOUSE.load(Ordering::Relaxed) && !IS_RIGHT_MOUSE_DOWN.load(Ordering::Relaxed) {
         return LRESULT(1);
       }
-      _ => {}
     }
+    WM_RBUTTONDOWN => {
+      IS_RIGHT_MOUSE_DOWN.store(true, Ordering::Relaxed);
+    }
+    WM_ACTIVATEAPP if wparam.0 == 0 => {
+      IS_RIGHT_MOUSE_DOWN.store(false, Ordering::Relaxed);
+    }
+    WM_CAPTURECHANGED | WM_CONTEXTMENU | WM_KILLFOCUS | WM_NCRBUTTONUP | WM_RBUTTONUP => {
+      IS_RIGHT_MOUSE_DOWN.store(false, Ordering::Relaxed);
+    }
+    _ => {}
   }
 
+  // pass the message through to Guild Wars
   unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
