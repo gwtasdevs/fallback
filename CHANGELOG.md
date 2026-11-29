@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/gwtasdevs/fallback/compare/fallback-v0.4.1...fallback-v0.4.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **gw/player:** scan for title functions instead of hardcoding the pa… ([#54](https://github.com/gwtasdevs/fallback/issues/54)) ([f319341](https://github.com/gwtasdevs/fallback/commit/f31934140ec9e173b92bfdee5c439b51ff63aad0))
+* **ui:** make the wnd proc processing more robust ([#58](https://github.com/gwtasdevs/fallback/issues/58)) ([b585a1c](https://github.com/gwtasdevs/fallback/commit/b585a1ced7f971848728eb32b02bd2523e8fcf66))
+
 ## [0.4.1](https://github.com/gwtasdevs/fallback/compare/fallback-v0.4.0...fallback-v0.4.1) (2026-11-26)
 
 
