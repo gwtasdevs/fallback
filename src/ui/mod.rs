@@ -26,6 +26,7 @@ use windows::Win32::{
 use windows_core::{PCSTR, s};
 
 use crate::{
+  fb::Fb,
   ui::common::{KeyState, lua::init_lua},
   utils::{self, CONFIG_PATH, IS_VSCODE_INSTALLED},
 };
@@ -388,11 +389,14 @@ async fn sync_modules(
   handle: tokio::runtime::Handle,
   cancel_token: CancellationToken,
 ) -> Result<()> {
+  let fb = Arc::new(Fb::new());
+  log::debug!("FB API initialized.");
+
   let gw = Arc::new(crate::gw::init()?);
   let gw_ref = gw.clone();
   log::debug!("GW API initialized.");
 
-  let lua = Arc::new(init_lua(gw.clone()));
+  let lua = Arc::new(init_lua(fb.clone(), gw.clone()));
   log::debug!("Lua initialized.");
 
   let cancel_token_ref = cancel_token.clone();
@@ -402,8 +406,13 @@ async fn sync_modules(
     key_state_sender_sender.send(key_state_sender)?;
 
     Ok(vec![
-      Box::new(compass::init(gw.clone(), lua.clone(), cancel_token.child_token())?),
-      Box::new(consumables::init(gw.clone())),
+      Box::new(compass::init(
+        fb.clone(),
+        gw.clone(),
+        lua.clone(),
+        cancel_token.child_token(),
+      )?),
+      Box::new(consumables::init(fb.clone(), gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(scripts::init(
         gw.clone(),

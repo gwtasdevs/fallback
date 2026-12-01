@@ -9,9 +9,11 @@ use arc_swap::ArcSwap;
 use hudhook::imgui::{self, StyleColor, TreeNodeFlags};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
+use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
+  fb::{Fb, compass::CompassMessage},
   gw::Gw,
   ui::{Module, common::render, config::Config},
   utils::CONFIG_PATH,
@@ -33,8 +35,43 @@ pub struct Compass {
   _debouncer: Option<Debouncer<RecommendedWatcher>>,
   markers_root: Arc<ArcSwap<MarkerGroup>>,
   shift: CompassShift,
+  api_messages: Receiver<CompassMessage>,
   gw: Arc<Gw>,
   _cancel_guard: DropGuard,
+}
+
+impl Compass {
+  fn process_api_messages(&mut self, config: &mut super::config::Config) -> bool {
+    let mut config_changed = false;
+
+    loop {
+      match self.api_messages.try_recv() {
+        Ok(message) => match message {
+          CompassMessage::Enable => {
+            config.compass.enabled = true;
+            config_changed = true;
+          }
+          CompassMessage::Disable => {
+            config.compass.enabled = false;
+            config_changed = true;
+          }
+        },
+        Err(TryRecvError::Empty) => {
+          break;
+        }
+        Err(TryRecvError::Closed) => {
+          log::error!("Channel closed.");
+          break;
+        }
+        Err(TryRecvError::Lagged(n)) => {
+          log::error!("Capacity exceeded, dropped {} messages.", n);
+          break;
+        }
+      }
+    }
+
+    config_changed
+  }
 }
 
 unsafe extern "C" fn square_size_callback(data: *mut imgui::sys::ImGuiSizeCallbackData) {
@@ -45,11 +82,11 @@ unsafe extern "C" fn square_size_callback(data: *mut imgui::sys::ImGuiSizeCallba
 
 impl Module for Compass {
   fn render(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+    let mut config_changed = self.process_api_messages(config);
+
     if !config.compass.enabled {
       return false;
     }
-
-    let mut config_changed = false;
 
     if !config.lock_windows {
       let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
@@ -498,7 +535,7 @@ impl Module for Compass {
   }
 }
 
-pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -> Result<Compass> {
+pub fn init(fb: Arc<Fb>, gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -> Result<Compass> {
   let markers_path = CONFIG_PATH.join("markers");
   std::fs::create_dir_all(&markers_path)?;
 
@@ -538,6 +575,7 @@ pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -
     _debouncer: Some(debouncer),
     markers_root,
     shift: CompassShift::None,
+    api_messages: fb.compass.listen(),
     gw,
     _cancel_guard,
   })

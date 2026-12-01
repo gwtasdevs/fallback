@@ -1,23 +1,54 @@
 use std::sync::Arc;
 
+use anyhow::Result;
 use hudhook::imgui::{self, StyleColor, TreeNodeFlags};
+use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 
 use crate::{
+  fb::{Fb, consumables::ConsumablesMessage},
   gw::Gw,
   ui::{Module, common::render},
 };
 
 pub struct Consumables {
+  api_messages: Receiver<ConsumablesMessage>,
+  fb: Arc<Fb>,
   gw: Arc<Gw>,
+}
+
+impl Consumables {
+  fn process_api_messages(&mut self, config: &mut super::config::Config) -> bool {
+    loop {
+      match self.api_messages.try_recv() {
+        Ok(message) => match message {
+          ConsumablesMessage::Enable(id) => {}
+          ConsumablesMessage::Disable(id) => {}
+        },
+        Err(TryRecvError::Empty) => {
+          break;
+        }
+        Err(TryRecvError::Closed) => {
+          log::error!("Channel closed.");
+          break;
+        }
+        Err(TryRecvError::Lagged(n)) => {
+          log::error!("Capacity exceeded, dropped {} messages.", n);
+          break;
+        }
+      }
+    }
+
+    false
+  }
 }
 
 impl Module for Consumables {
   fn render(&mut self, ui: &hudhook::imgui::Ui, config: &mut super::config::Config) -> bool {
+    let mut config_changed = self.process_api_messages(config);
+
     if !config.consumables.enabled {
       return false;
     }
-
-    let mut config_changed = false;
 
     if !config.lock_windows {
       let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
@@ -99,6 +130,10 @@ impl Module for Consumables {
   }
 }
 
-pub fn init(gw: Arc<Gw>) -> Consumables {
-  Consumables { gw }
+pub fn init(fb: Arc<Fb>, gw: Arc<Gw>) -> Result<Consumables> {
+  Ok(Consumables {
+    api_messages: fb.consumables.listen(),
+    fb,
+    gw,
+  })
 }
