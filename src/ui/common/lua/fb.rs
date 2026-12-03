@@ -23,12 +23,22 @@ lua!(|fb_api: Arc<Fb>| {
       },
     },
     consumables = {
-      enable = async |consumable_id: models::ConsumableId| -> Result<()> {
-        fb_api.consumables.enable(consumable_id);
+      enable = async |consumable_id: Option<models::ConsumableId>| -> Result<()> {
+        if let Some(consumable_id) = consumable_id {
+          fb_api.consumables.enable_by_id(consumable_id);
+        } else {
+          fb_api.consumables.enable();
+        }
+
         Ok(())
       },
-      disable = async |consumable_id: models::ConsumableId| -> Result<()> {
-        fb_api.consumables.disable(consumable_id);
+      disable = async |consumable_id: Option<models::ConsumableId>| -> Result<()> {
+        if let Some(consumable_id) = consumable_id {
+          fb_api.consumables.disable_by_id(consumable_id);
+        } else {
+          fb_api.consumables.disable();
+        }
+
         Ok(())
       },
     },

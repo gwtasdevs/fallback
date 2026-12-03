@@ -12,6 +12,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
+  fb::ApiMessage,
   gw::Gw,
   ui::{
     Module,
@@ -82,6 +83,10 @@ impl Module for Scripts {
       });
     }
 
+    false
+  }
+
+  fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
     false
   }
 }

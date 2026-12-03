@@ -26,7 +26,7 @@ use windows::Win32::{
 use windows_core::{PCSTR, s};
 
 use crate::{
-  fb::Fb,
+  fb,
   ui::common::{KeyState, lua::init_lua},
   utils::{self, CONFIG_PATH, IS_VSCODE_INSTALLED},
 };
@@ -53,6 +53,8 @@ pub trait Module: Send + Sync {
   fn render(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
 
   fn render_settings(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
+
+  fn process_api_messages(&mut self, config: &mut config::Config, messages: &[fb::ApiMessage]) -> bool;
 }
 
 type KeyStateSender = UnboundedSender<KeyState>;
@@ -61,6 +63,7 @@ type Modules = Vec<Box<dyn Module>>;
 pub struct RenderLoop {
   cancel_token: CancellationToken,
   pub config: Option<config::Config>,
+  pub api_message_receiver: Option<UnboundedReceiver<fb::ApiMessage>>,
 
   // The latest KeyState sender.
   pub key_state_sender: Option<KeyStateSender>,
@@ -79,6 +82,7 @@ impl Default for RenderLoop {
     Self {
       cancel_token: CancellationToken::new(),
       config: None,
+      api_message_receiver: None,
       key_state_sender: None,
       key_state_sender_receiver: None,
       modules: None,
@@ -138,7 +142,8 @@ impl ImguiRenderLoop for RenderLoop {
       self.config = Some(config::Config::load());
 
       let cancel_token = self.cancel_token.clone();
-      let (key_state_sender_receiver, modules_receiver) = init_modules(cancel_token).unwrap();
+      let (api_message_receiver, key_state_sender_receiver, modules_receiver) = init_modules(cancel_token).unwrap();
+      self.api_message_receiver = Some(api_message_receiver);
       self.key_state_sender_receiver = Some(key_state_sender_receiver);
       self.modules_receiver = Some(modules_receiver);
 
@@ -197,6 +202,13 @@ impl ImguiRenderLoop for RenderLoop {
   fn render(&mut self, ui: &mut imgui::Ui) {
     if let Some(config) = self.config.as_mut() {
       let mut config_changed = false;
+
+      let mut api_messages = vec![];
+      if let Some(receiver) = self.api_message_receiver.as_mut() {
+        while let Ok(message) = receiver.try_recv() {
+          api_messages.push(message);
+        }
+      }
 
       // update self.key_state_sender
       if let Some(receiver) = self.key_state_sender_receiver.as_mut() {
@@ -276,8 +288,14 @@ impl ImguiRenderLoop for RenderLoop {
 
       if let Some(modules) = self.modules.as_mut() {
         let _render_token = ui.push_id("render");
+
         for (i, module) in modules.iter_mut().enumerate() {
           let _token = ui.push_id_usize(i);
+
+          if module.process_api_messages(config, &api_messages) {
+            config_changed = true;
+          }
+
           if module.render(ui, config) {
             config_changed = true;
           }
@@ -364,7 +382,12 @@ fn init_logs() -> Result<()> {
 
 fn init_modules(
   cancel_token: CancellationToken,
-) -> Result<(UnboundedReceiver<KeyStateSender>, UnboundedReceiver<Modules>)> {
+) -> Result<(
+  UnboundedReceiver<fb::ApiMessage>,
+  UnboundedReceiver<KeyStateSender>,
+  UnboundedReceiver<Modules>,
+)> {
+  let (api_message_sender, api_message_receiver) = tokio::sync::mpsc::unbounded_channel();
   let (key_state_sender_sender, key_state_sender_receiver) = tokio::sync::mpsc::unbounded_channel();
   let (modules_sender, modules_receiver) = tokio::sync::mpsc::unbounded_channel();
 
@@ -372,7 +395,15 @@ fn init_modules(
     let tokio_runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let handle = tokio_runtime.handle().clone();
     tokio_runtime.block_on(async move {
-      if let Err(err) = sync_modules(key_state_sender_sender, modules_sender, handle, cancel_token).await {
+      if let Err(err) = sync_modules(
+        api_message_sender,
+        key_state_sender_sender,
+        modules_sender,
+        handle,
+        cancel_token,
+      )
+      .await
+      {
         log::error!("Failed creating modules: {}.", err);
       }
     });
@@ -380,16 +411,17 @@ fn init_modules(
     Ok(())
   });
 
-  Ok((key_state_sender_receiver, modules_receiver))
+  Ok((api_message_receiver, key_state_sender_receiver, modules_receiver))
 }
 
 async fn sync_modules(
+  api_message_sender: UnboundedSender<fb::ApiMessage>,
   key_state_sender_sender: UnboundedSender<KeyStateSender>,
   modules_sender: UnboundedSender<Modules>,
   handle: tokio::runtime::Handle,
   cancel_token: CancellationToken,
 ) -> Result<()> {
-  let fb = Arc::new(Fb::new());
+  let fb = Arc::new(fb::Fb::new(api_message_sender));
   log::debug!("FB API initialized.");
 
   let gw = Arc::new(crate::gw::init()?);
@@ -406,13 +438,8 @@ async fn sync_modules(
     key_state_sender_sender.send(key_state_sender)?;
 
     Ok(vec![
-      Box::new(compass::init(
-        fb.clone(),
-        gw.clone(),
-        lua.clone(),
-        cancel_token.child_token(),
-      )?),
-      Box::new(consumables::init(fb.clone(), gw.clone())?),
+      Box::new(compass::init(gw.clone(), lua.clone(), cancel_token.child_token())?),
+      Box::new(consumables::init(gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(scripts::init(
         gw.clone(),

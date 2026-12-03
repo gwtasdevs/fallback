@@ -2,53 +2,24 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use hudhook::imgui::{self, StyleColor, TreeNodeFlags};
-use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 
 use crate::{
-  fb::{Fb, consumables::ConsumablesMessage},
+  fb::{ApiMessage, consumables::ConsumablesApiMessage},
   gw::Gw,
-  ui::{Module, common::render},
+  ui::{Module, common::render, config::Config},
 };
 
 pub struct Consumables {
-  api_messages: Receiver<ConsumablesMessage>,
-  fb: Arc<Fb>,
   gw: Arc<Gw>,
 }
 
-impl Consumables {
-  fn process_api_messages(&mut self, config: &mut super::config::Config) -> bool {
-    loop {
-      match self.api_messages.try_recv() {
-        Ok(message) => match message {
-          ConsumablesMessage::Enable(id) => {}
-          ConsumablesMessage::Disable(id) => {}
-        },
-        Err(TryRecvError::Empty) => {
-          break;
-        }
-        Err(TryRecvError::Closed) => {
-          log::error!("Channel closed.");
-          break;
-        }
-        Err(TryRecvError::Lagged(n)) => {
-          log::error!("Capacity exceeded, dropped {} messages.", n);
-          break;
-        }
-      }
-    }
-
-    false
-  }
-}
-
 impl Module for Consumables {
-  fn render(&mut self, ui: &hudhook::imgui::Ui, config: &mut super::config::Config) -> bool {
-    let mut config_changed = self.process_api_messages(config);
-
+  fn render(&mut self, ui: &hudhook::imgui::Ui, config: &mut Config) -> bool {
     if !config.consumables.enabled {
       return false;
     }
+
+    let mut config_changed = false;
 
     if !config.lock_windows {
       let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
@@ -86,7 +57,7 @@ impl Module for Consumables {
     config_changed
   }
 
-  fn render_settings(&mut self, ui: &hudhook::imgui::Ui, config: &mut super::config::Config) -> bool {
+  fn render_settings(&mut self, ui: &hudhook::imgui::Ui, config: &mut Config) -> bool {
     let mut config_changed = false;
 
     let start_pos = ui.cursor_pos();
@@ -128,12 +99,35 @@ impl Module for Consumables {
 
     config_changed
   }
+
+  fn process_api_messages(&mut self, config: &mut Config, messages: &[ApiMessage]) -> bool {
+    let mut config_changed = false;
+
+    for message in messages {
+      if let ApiMessage::Consumables(message) = message {
+        match message {
+          ConsumablesApiMessage::Enable => {
+            config.consumables.enabled = true;
+            config_changed = true;
+          }
+          ConsumablesApiMessage::Disable => {
+            config.consumables.enabled = true;
+            config_changed = true;
+          }
+          ConsumablesApiMessage::EnableById(id) => {
+            config_changed = true;
+          }
+          ConsumablesApiMessage::DisableById(id) => {
+            config_changed = true;
+          }
+        }
+      }
+    }
+
+    config_changed
+  }
 }
 
-pub fn init(fb: Arc<Fb>, gw: Arc<Gw>) -> Result<Consumables> {
-  Ok(Consumables {
-    api_messages: fb.consumables.listen(),
-    fb,
-    gw,
-  })
+pub fn init(gw: Arc<Gw>) -> Result<Consumables> {
+  Ok(Consumables { gw })
 }

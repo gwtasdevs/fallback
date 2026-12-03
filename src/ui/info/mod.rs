@@ -6,6 +6,7 @@ use hudhook::imgui::{self, TreeNodeFlags};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
+  fb::ApiMessage,
   gw::{
     Gw,
     models::{self, agent::into_agent},
@@ -197,6 +198,10 @@ impl Module for Info {
     };
 
     config_changed
+  }
+
+  fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
+    false
   }
 }
 

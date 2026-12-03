@@ -1,36 +1,32 @@
-use tokio::sync::broadcast::{Receiver, Sender, channel};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::fb::ApiMessage;
 
 #[derive(Clone)]
-pub enum CompassMessage {
+pub enum CompassApiMessage {
   Enable,
   Disable,
 }
 
 pub struct Compass {
-  sender: Sender<CompassMessage>,
+  sender: UnboundedSender<ApiMessage>,
 }
 
 impl Compass {
-  pub fn new() -> Self {
-    Self {
-      sender: channel(super::CAPACITY).0,
-    }
-  }
-
-  pub fn listen(&self) -> Receiver<CompassMessage> {
-    self.sender.subscribe()
+  pub fn new(sender: UnboundedSender<ApiMessage>) -> Self {
+    Self { sender }
   }
 
   pub fn enable(&self) {
-    self.send(CompassMessage::Enable);
+    self.send(CompassApiMessage::Enable);
   }
 
   pub fn disable(&self) {
-    self.send(CompassMessage::Disable);
+    self.send(CompassApiMessage::Disable);
   }
 
-  fn send(&self, message: CompassMessage) {
-    if let Err(err) = self.sender.send(message) {
+  fn send(&self, message: CompassApiMessage) {
+    if let Err(err) = self.sender.send(ApiMessage::Compass(message)) {
       log::error!("No receiver for message: {}", err);
     }
   }

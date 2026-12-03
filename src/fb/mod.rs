@@ -1,11 +1,15 @@
 use compass::Compass;
 use consumables::Consumables;
+use tokio::sync::mpsc::UnboundedSender;
 
 pub mod compass;
 pub mod consumables;
 pub mod models;
 
-pub const CAPACITY: usize = 256;
+pub enum ApiMessage {
+  Compass(compass::CompassApiMessage),
+  Consumables(consumables::ConsumablesApiMessage),
+}
 
 pub struct Fb {
   pub compass: compass::Compass,
@@ -13,10 +17,10 @@ pub struct Fb {
 }
 
 impl Fb {
-  pub fn new() -> Self {
+  pub fn new(sender: UnboundedSender<ApiMessage>) -> Self {
     Self {
-      compass: Compass::new(),
-      consumables: Consumables::new(),
+      compass: Compass::new(sender.clone()),
+      consumables: Consumables::new(sender.clone()),
     }
   }
 }
