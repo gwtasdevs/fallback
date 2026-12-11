@@ -174,14 +174,16 @@ pub struct WorldContext {
   /* +564 */ pub mission_objectives: Array<MissionObjective>,
   /* +574 */ _unknown2: [u8; 0x17c],
   /* +6f0 */ pub skill_bars: Array<SkillBar>,
-  /* +700 */ _unknown3: [u8; 0xcc],
+  /* +700 */ _unknown3: [u8; 0x90],
+  /* +790 */ pub morale: u32,
+  /* +794 */ _unknown4: [u8; 0x38],
   /* +7cc */ pub agent_infos: Array<AgentInfo>,
-  /* +7dc */ _unknown4: [u8; 0x20],
+  /* +7dc */ _unknown5: [u8; 0x20],
   /* +7fc */ pub npcs: Array<Npc>,
   /* +80c */ pub players: Array<Player>,
   /* +81c */ pub titles: Array<Title>,
   /* +82c */ pub title_tiers: Array<TitleTier>,
-  /* +83c */ _unknown5: [u8; 0x18],
+  /* +83c */ _unknown6: [u8; 0x18],
   /* +854 */
 }
 

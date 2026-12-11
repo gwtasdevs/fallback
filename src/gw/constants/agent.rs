@@ -1,3 +1,5 @@
+#![expect(dead_code, non_upper_case_globals)]
+
 pub mod summon {
   pub const MercantileMerchant: u32 = 467;
   pub const ZaishenArcher: u32 = 468;
@@ -66,7 +68,6 @@ pub mod spirit {
   pub const SpiritOfEquinox: u32 = 4287;
   pub const SpiritOfFamine: u32 = 4289;
 }
-
 
 pub mod doa {
   pub const WhispersInformant: u32 = 5269;

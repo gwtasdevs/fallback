@@ -46,12 +46,25 @@ impl Item {
     });
   }
 
-  pub fn use_item_by_model_id(&self, model_id: u32) {
+  pub fn use_item_by_model_id(&self, model_id: u32) -> bool {
     if let Some(item) = self.find_item_by_model_id(model_id)
       && let Some(item_id) = read_ptr!(item, .item_id)
     {
       self.use_item(item_id);
+      return true;
     }
+
+    false
+  }
+
+  pub fn use_first_item_by_model_id(&self, model_ids: &[u32]) -> bool {
+    for model_id in model_ids {
+      if self.use_item_by_model_id(*model_id) {
+        return true;
+      }
+    }
+
+    false
   }
 
   pub fn get_item_by_id(&self, item_id: u32) -> Option<*const models::item::Item> {

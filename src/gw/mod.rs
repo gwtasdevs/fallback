@@ -8,6 +8,7 @@ use crate::{gw::scan::Scanner, parallel};
 pub mod agent;
 pub mod camera;
 pub mod chat;
+pub mod constants;
 pub mod hook;
 pub mod interact;
 pub mod item;

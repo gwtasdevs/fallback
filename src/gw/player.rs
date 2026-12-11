@@ -5,7 +5,7 @@ use windows::Win32::System::SystemInformation::GetTickCount;
 
 use crate::{
   gw::{
-    models::{self, Array},
+    models::{self, Array, player::TitleId},
     scan::Scanner,
   },
   parallel, pattern, read_ptr,
@@ -204,6 +204,17 @@ impl Player {
 
   pub fn remove_active_title(&self) {
     self.packet.send_packet(0x59);
+  }
+
+  pub fn get_title_points(&self, title_id: TitleId) -> Option<u32> {
+    let titles = read_ptr!(self.thread.get_game_context(), .world.titles)?;
+    let title = titles.get_ptr(title_id as usize);
+    if title.is_null() {
+      return None;
+    }
+
+    let points = unsafe { (&raw const (*title).current_points).read_unaligned() };
+    Some(points)
   }
 }
 

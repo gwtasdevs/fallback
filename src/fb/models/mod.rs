@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 derive_alias! {
   #[derive(Enum!)] = #[derive(
     Clone,
@@ -12,9 +14,27 @@ derive_alias! {
 }
 
 #[derive(Enum!)]
+#[derive(Eq, Hash, Serialize, Deserialize)]
 #[repr(u32)]
 pub enum ConsumableId {
-  All,
-  CandyCorn,
+  Alcohol,
+  ArmorOfSalvation,
   BirthdayCupcake,
+  BlueRockCandy,
+  BowlOfSkalefinSoup,
+  CandyApple,
+  CandyCorn,
+  DrakeKabob,
+  EssenceOfCelerity,
+  GoldenEgg,
+  GrailOfMight,
+  GreenRockCandy,
+  LunarFortune,
+  MoraleBoost5,
+  MoraleBoost10,
+  OutpostSpeedBoost,
+  PahnaiSalad,
+  RedRockCandy,
+  SliceOfPumpkinPie,
+  WarSupply,
 }

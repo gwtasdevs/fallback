@@ -251,7 +251,7 @@ lua!(|gw_api: Arc<Gw>| {
         Ok(())
       },
       use_item = async |model_id: u32| -> Result<()> {
-        gw_api.item.use_item_by_model_id(model_id);
+        let _ = gw_api.item.use_item_by_model_id(model_id);
         Ok(())
       },
       remove_title = async || -> Result<()> {

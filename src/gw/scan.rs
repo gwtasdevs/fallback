@@ -417,6 +417,23 @@ impl Scanner {
       .or_else(|_| self.scan(&[message_pattern, file_pattern].concat()))
   }
 
+  #[expect(unused)]
+  pub fn scan_for_assertion_from(&self, file: Option<&str>, message: Option<&str>, start: usize) -> Result<usize> {
+    let (file_pattern, message_pattern) = self.get_assertion_patterns(file, message)?;
+
+    self
+      .scan_from(&[file_pattern, message_pattern].concat(), start)
+      .or_else(|_| self.scan_from(&[message_pattern, file_pattern].concat(), start))
+  }
+
+  pub fn scan_for_assertion_back_from(&self, file: Option<&str>, message: Option<&str>, start: usize) -> Result<usize> {
+    let (file_pattern, message_pattern) = self.get_assertion_patterns(file, message)?;
+
+    self
+      .scan_back_from(&[file_pattern, message_pattern].concat(), start)
+      .or_else(|_| self.scan_back_from(&[message_pattern, file_pattern].concat(), start))
+  }
+
   pub fn scan_for_assertions(&self, file: Option<&str>, message: Option<&str>) -> Result<Vec<usize>> {
     let (file_pattern, message_pattern) = self.get_assertion_patterns(file, message)?;
 

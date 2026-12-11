@@ -1,3 +1,3 @@
-pub mod agent_models;
-pub mod item_models;
-pub mod quests;
+pub mod agent;
+pub mod item;
+pub mod quest;

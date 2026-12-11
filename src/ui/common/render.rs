@@ -224,3 +224,61 @@ pub fn button(
 
   is_open
 }
+
+unsafe extern "C" fn imgui_aspect_ratio_callback(data: *mut imgui::sys::ImGuiSizeCallbackData) {
+  unsafe {
+    let aspect_ratio = f32::from_bits((*data).UserData as usize as u32);
+    (*data).DesiredSize.y = (*data).DesiredSize.x * aspect_ratio;
+  }
+}
+
+pub fn resize_window(
+  ui: &Ui,
+  label: impl AsRef<str>,
+  min_size: [f32; 2],
+  aspect_ratio: Option<f32>,
+  position: &mut [f32; 2],
+  size: &mut [f32; 2],
+) -> bool {
+  let mut config_changed = false;
+  let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
+
+  if let Some(aspect_ratio) = aspect_ratio {
+    let [max_x, max_y] = ui.io().display_size;
+
+    unsafe {
+      imgui::sys::igSetNextWindowSizeConstraints(
+        imgui::sys::ImVec2 {
+          x: min_size[0],
+          y: min_size[1],
+        },
+        imgui::sys::ImVec2 { x: max_x, y: max_y },
+        Some(imgui_aspect_ratio_callback),
+        std::ptr::without_provenance_mut(aspect_ratio.to_bits() as usize),
+      );
+    }
+  }
+
+  ui.window(label)
+    .collapsible(false)
+    .position(*position, imgui::Condition::FirstUseEver)
+    .resizable(true)
+    .scroll_bar(false)
+    .size(*size, imgui::Condition::FirstUseEver)
+    .title_bar(false)
+    .build(|| {
+      let current_position = ui.window_pos();
+      if current_position != *position {
+        *position = current_position;
+        config_changed = true;
+      }
+
+      let current_size = ui.window_size();
+      if current_size != *size {
+        *size = current_size;
+        config_changed = true;
+      }
+    });
+
+  config_changed
+}

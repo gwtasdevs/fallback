@@ -1,6 +1,11 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
-use crate::utils::{CONFIG_PATH, write_file};
+use crate::{
+  fb,
+  utils::{CONFIG_PATH, write_file},
+};
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -38,6 +43,7 @@ pub struct ConsumablesConfig {
   pub enabled: bool,
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub selected: HashSet<fb::models::ConsumableId>,
 }
 
 impl Default for ConsumablesConfig {
@@ -46,6 +52,7 @@ impl Default for ConsumablesConfig {
       enabled: true,
       position: [0., 0.],
       size: [100., 100.],
+      selected: HashSet::new(),
     }
   }
 }

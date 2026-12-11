@@ -6,7 +6,7 @@ use std::{
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, StyleColor, TreeNodeFlags};
+use hudhook::imgui::{self, TreeNodeFlags};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -38,12 +38,6 @@ pub struct Compass {
   _cancel_guard: DropGuard,
 }
 
-unsafe extern "C" fn square_size_callback(data: *mut imgui::sys::ImGuiSizeCallbackData) {
-  unsafe {
-    (*data).DesiredSize.y = (*data).DesiredSize.x;
-  }
-}
-
 impl Module for Compass {
   fn render(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
     if !config.compass.enabled {
@@ -53,46 +47,18 @@ impl Module for Compass {
     let mut config_changed = false;
 
     if !config.lock_windows {
-      let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
-      let [max_x, max_y] = ui.io().display_size;
-
-      unsafe {
-        imgui::sys::igSetNextWindowSizeConstraints(
-          imgui::sys::ImVec2 { x: 100.0, y: 100.0 },
-          imgui::sys::ImVec2 { x: max_x, y: max_y },
-          Some(square_size_callback),
-          0 as _,
-        );
+      let mut size = [config.compass.size, config.compass.size];
+      if render::resize_window(
+        ui,
+        "##compass",
+        [100., 100.],
+        Some(1.),
+        &mut config.compass.position,
+        &mut size,
+      ) {
+        config.compass.size = size[0];
+        config_changed = true;
       }
-
-      ui.window("##compass")
-        .collapsible(false)
-        .position(config.compass.position, imgui::Condition::FirstUseEver)
-        .position_pivot([0.5, 0.5])
-        .resizable(true)
-        .scroll_bar(false)
-        .size(
-          [config.compass.size, config.compass.size],
-          imgui::Condition::FirstUseEver,
-        )
-        .title_bar(false)
-        .build(|| {
-          let pos = ui.window_pos();
-          let size = ui.window_size();
-          let center_pos = [pos[0] + size[0] * 0.5, pos[1] + size[1] * 0.5];
-          if center_pos != config.compass.position {
-            config.compass.position = center_pos;
-            config_changed = true;
-          }
-
-          if size[0] != config.compass.size {
-            config.compass.size = size[0];
-            config_changed = true;
-          } else if size[1] != config.compass.size {
-            config.compass.size = size[1];
-            config_changed = true;
-          }
-        });
     }
 
     if let Some(player) = self.gw.agent.get_player() {
@@ -105,7 +71,8 @@ impl Module for Compass {
         CompassShift::Shifted { x, y, .. } => [x, y],
       };
       let radius = config.compass.size * 0.5;
-      let [center_x, center_y] = config.compass.position;
+      let [center_x, center_y] = [config.compass.position[0] + radius, config.compass.position[1] + radius];
+      // let [center_x, center_y] = config.compass.position;
       let scale = radius / 5000.;
       let player_x = unsafe { (&raw const (*player).base.x).read_unaligned() };
       let player_y = unsafe { (&raw const (*player).base.y).read_unaligned() };

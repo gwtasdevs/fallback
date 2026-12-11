@@ -1,3 +1,5 @@
+#![expect(dead_code, non_upper_case_globals)]
+
 pub mod doa {
   pub const DeathbringerCompany: u32 = 749;
   pub const RiftBetweenUs: u32 = 752;
@@ -9,8 +11,7 @@ pub mod doa {
   pub const BroodWars: u32 = 755;
 }
 
-pub mod fow {
-}
+pub mod fow {}
 
 pub mod uw {
   pub const Chamber: u32 = 101;
