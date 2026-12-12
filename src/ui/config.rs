@@ -43,6 +43,7 @@ pub struct ConsumablesConfig {
   pub enabled: bool,
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub collapsed: bool,
   pub selected: HashSet<fb::models::ConsumableId>,
 }
 
@@ -52,6 +53,7 @@ impl Default for ConsumablesConfig {
       enabled: true,
       position: [0., 0.],
       size: [100., 100.],
+      collapsed: false,
       selected: HashSet::new(),
     }
   }
@@ -60,19 +62,19 @@ impl Default for ConsumablesConfig {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct InfoConfig {
-  pub collapsed: bool,
   pub enabled: bool,
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub collapsed: bool,
 }
 
 impl Default for InfoConfig {
   fn default() -> Self {
     Self {
-      collapsed: false,
       enabled: false,
       position: [0., 0.],
       size: [100., 100.],
+      collapsed: false,
     }
   }
 }
@@ -80,17 +82,17 @@ impl Default for InfoConfig {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowConfig {
-  pub collapsed: bool,
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub collapsed: bool,
 }
 
 impl Default for WindowConfig {
   fn default() -> Self {
     Self {
-      collapsed: false,
       position: [0., 0.],
       size: [300., 200.],
+      collapsed: false,
     }
   }
 }

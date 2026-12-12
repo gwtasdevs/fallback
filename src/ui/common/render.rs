@@ -261,6 +261,7 @@ pub fn resize_window(
 
   ui.window(label)
     .collapsible(false)
+    .movable(true)
     .position(*position, imgui::Condition::FirstUseEver)
     .resizable(true)
     .scroll_bar(false)

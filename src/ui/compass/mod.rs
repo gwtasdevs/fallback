@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   f32::consts::FRAC_PI_2,
   sync::Arc,
   time::{Duration, Instant},
@@ -6,7 +7,7 @@ use std::{
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId, TreeNodeFlags};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -39,7 +40,7 @@ pub struct Compass {
 }
 
 impl Module for Compass {
-  fn render(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     if !config.compass.enabled {
       return false;
     }
@@ -422,7 +423,7 @@ impl Module for Compass {
     config_changed
   }
 
-  fn render_settings(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     let mut config_changed = false;
 
     let start_pos = ui.cursor_pos();

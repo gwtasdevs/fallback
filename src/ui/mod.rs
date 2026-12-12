@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   ffi::CString,
   sync::{
     Arc,
@@ -9,8 +10,9 @@ use std::{
 use anyhow::Result;
 use hudhook::{
   ImguiRenderLoop, RenderContext,
-  imgui::{self, FontConfig, FontGlyphRanges, FontSource},
+  imgui::{self, FontConfig, FontGlyphRanges, FontSource, TextureId},
 };
+use strum::IntoEnumIterator;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 use windows::Win32::{
@@ -50,9 +52,19 @@ static RIGHT_MOUSE_DOWN: AtomicBool = AtomicBool::new(false);
 const WND_PROC_HOOK_SUBCLASS_ID: usize = 17563;
 
 pub trait Module: Send + Sync {
-  fn render(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
+  fn render(
+    &mut self,
+    ui: &imgui::Ui,
+    textures: &HashMap<&'static str, TextureId>,
+    config: &mut config::Config,
+  ) -> bool;
 
-  fn render_settings(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
+  fn render_settings(
+    &mut self,
+    ui: &imgui::Ui,
+    textures: &HashMap<&'static str, TextureId>,
+    config: &mut config::Config,
+  ) -> bool;
 
   fn process_api_messages(&mut self, config: &mut config::Config, messages: &[fb::ApiMessage]) -> bool;
 }
@@ -75,6 +87,8 @@ pub struct RenderLoop {
   pub modules: Option<Modules>,
   // The modules list changes, so use a receiver to keep up-to-date with the latest.
   pub modules_receiver: Option<UnboundedReceiver<Modules>>,
+
+  pub textures: HashMap<&'static str, TextureId>,
 }
 
 impl Default for RenderLoop {
@@ -87,12 +101,13 @@ impl Default for RenderLoop {
       key_state_sender_receiver: None,
       modules: None,
       modules_receiver: None,
+      textures: HashMap::new(),
     }
   }
 }
 
 impl ImguiRenderLoop for RenderLoop {
-  fn initialize(&mut self, ctx: &mut imgui::Context, _render_context: &mut dyn RenderContext) {
+  fn initialize(&mut self, ctx: &mut imgui::Context, render_ctx: &mut dyn RenderContext) {
     log::debug!("RenderLoop initialize fn called");
 
     ctx.set_ini_filename(None);
@@ -126,6 +141,18 @@ impl ImguiRenderLoop for RenderLoop {
         config: Some(fa_font_config),
       },
     ]);
+
+    for consumable_id in crate::fb::models::ConsumableId::iter() {
+      let asset_id = consumables::textures::get_texture_asset_id(consumable_id);
+      if let Some(image_asset) = crate::assets::get_image(asset_id) {
+        if let Ok(texture_id) = render_ctx.load_texture(image_asset.data, image_asset.width, image_asset.height) {
+          log::debug!("Texture loaded for asset_id: {}", asset_id);
+          self.textures.insert(asset_id, texture_id);
+        }
+      } else {
+        log::warn!("No image found for asset_id: {}", asset_id);
+      }
+    }
 
     let style = ctx.style_mut();
     style.indent_spacing = 5.;
@@ -269,7 +296,7 @@ impl ImguiRenderLoop for RenderLoop {
             let _render_settings_token = ui.push_id("render_settings");
             for (i, module) in modules.iter_mut().enumerate() {
               let _token = ui.push_id_usize(i);
-              if module.render_settings(ui, config) {
+              if module.render_settings(ui, &self.textures, config) {
                 config_changed = true;
               }
             }
@@ -296,7 +323,7 @@ impl ImguiRenderLoop for RenderLoop {
             config_changed = true;
           }
 
-          if module.render(ui, config) {
+          if module.render(ui, &self.textures, config) {
             config_changed = true;
           }
         }

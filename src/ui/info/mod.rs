@@ -1,8 +1,8 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId, TreeNodeFlags};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
@@ -135,7 +135,7 @@ impl Info {
 }
 
 impl Module for Info {
-  fn render(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     if !config.info.enabled {
       return false;
     }
@@ -146,6 +146,8 @@ impl Module for Info {
       .collapsed(config.info.collapsed, imgui::Condition::FirstUseEver)
       .position(config.info.position, imgui::Condition::FirstUseEver)
       .size(config.info.size, imgui::Condition::FirstUseEver)
+      .movable(!config.lock_windows)
+      .resizable(!config.lock_windows)
       .build(|| {
         let pos = ui.window_pos();
         if pos != config.info.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
@@ -165,7 +167,7 @@ impl Module for Info {
     config_changed
   }
 
-  fn render_settings(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     let mut config_changed = false;
 
     let start_pos = ui.cursor_pos();

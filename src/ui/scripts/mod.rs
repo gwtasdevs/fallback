@@ -1,8 +1,8 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui;
+use hudhook::imgui::{self, TextureId};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio::{
@@ -52,11 +52,11 @@ pub struct Scripts {
 }
 
 impl Module for Scripts {
-  fn render(&mut self, _ui: &imgui::Ui, _config: &mut Config) -> bool {
+  fn render(&mut self, _ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, _config: &mut Config) -> bool {
     false
   }
 
-  fn render_settings(&mut self, ui: &imgui::Ui, _config: &mut Config) -> bool {
+  fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, _config: &mut Config) -> bool {
     let _guard = self.handle.enter();
     let mut set = JoinSet::new();
 

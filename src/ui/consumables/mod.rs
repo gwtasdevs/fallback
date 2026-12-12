@@ -8,7 +8,8 @@ use std::{
 };
 
 use anyhow::Result;
-use hudhook::imgui::{self, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId, TreeNodeFlags};
+use strum::IntoEnumIterator;
 
 use crate::{
   fb::{ApiMessage, consumables::ConsumablesApiMessage, models::ConsumableId},
@@ -24,6 +25,8 @@ use crate::{
   read_ptr,
   ui::{Module, common::render, config::Config},
 };
+
+pub mod textures;
 
 const DELAY: Duration = Duration::from_millis(5000);
 const OVERLAP: Duration = Duration::from_millis(1000);
@@ -275,39 +278,122 @@ impl Consumables {
 }
 
 impl Module for Consumables {
-  fn render(&mut self, ui: &hudhook::imgui::Ui, config: &mut Config) -> bool {
+  fn render(&mut self, ui: &hudhook::imgui::Ui, textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     if !config.consumables.enabled {
       return false;
     }
 
     let mut config_changed = false;
 
-    if !config.lock_windows
-      && render::resize_window(
-        ui,
-        "##consumables",
-        [100., 100.],
-        None,
-        &mut config.consumables.position,
-        &mut config.consumables.size,
-      )
-    {
-      config_changed = true;
-    }
+    ui.window("Consumables")
+      .collapsed(config.consumables.collapsed, imgui::Condition::FirstUseEver)
+      .position(config.consumables.position, imgui::Condition::FirstUseEver)
+      .size(config.consumables.size, imgui::Condition::FirstUseEver)
+      .movable(!config.lock_windows)
+      .resizable(!config.lock_windows)
+      .build(|| {
+        let pos = ui.window_pos();
+        if pos != config.consumables.position {
+          config.consumables.position = pos;
 
-    let draw_list = ui.get_background_draw_list();
-    let min_bounds = config.consumables.position;
-    let max_bounds = [
-      min_bounds[0] + config.consumables.size[0],
-      min_bounds[1] + config.consumables.size[1],
-    ];
+          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+            config_changed = true;
+          }
+        }
 
-    draw_list.with_clip_rect(min_bounds, max_bounds, || {});
+        let size = ui.window_size();
+        if size != config.consumables.size {
+          config.consumables.size = size;
+
+          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+            config_changed = true;
+          }
+        }
+
+        let draw_list = ui.get_window_draw_list();
+
+        let icon_size = 64.;
+        let available_width = ui.content_region_avail()[0];
+        let spacing_x = ui.clone_style().item_spacing[0];
+        let columns = ((available_width + spacing_x) / (icon_size + spacing_x))
+          .max(1.)
+          .floor() as usize;
+
+        for (i, consumable_id) in ConsumableId::iter().enumerate() {
+          if i % columns != 0 {
+            ui.same_line();
+          }
+
+          let asset_id = textures::get_texture_asset_id(consumable_id);
+          let texture_id = textures.get(asset_id);
+
+          if let Some(texture_id) = texture_id {
+            if ui.invisible_button(format!("##{asset_id}"), [icon_size, icon_size]) {
+              // enable/disable
+            }
+            draw_list
+              .add_image(*texture_id, ui.item_rect_min(), ui.item_rect_max())
+              .build();
+            draw_list
+              .add_rect(ui.item_rect_min(), ui.item_rect_max(), [0., 1., 0.])
+              .build();
+          } else {
+            ui.text("X");
+          }
+        }
+      });
+
+    // if !config.lock_windows
+    //   && render::resize_window(
+    //     ui,
+    //     "##consumables",
+    //     [100., 100.],
+    //     None,
+    //     &mut config.consumables.position,
+    //     &mut config.consumables.size,
+    //   )
+    // {
+    //   config_changed = true;
+    // }
+
+    // let draw_list = ui.get_background_draw_list();
+    // let min_bounds = config.consumables.position;
+    // let max_bounds = [
+    //   min_bounds[0] + config.consumables.size[0],
+    //   min_bounds[1] + config.consumables.size[1],
+    // ];
+
+    // draw_list.with_clip_rect(min_bounds, max_bounds, || {
+    //   for (i, consumable_id) in ConsumableId::iter().enumerate() {
+    //     let asset_id = textures::get_texture_asset_id(consumable_id);
+    //     let texture_id = textures.get(asset_id);
+
+    //     if let Some(texture_id) = texture_id {
+    //       if ui.invisible_button(format!("##{asset_id}"), [64., 64.]) {
+    //         // enable/disable
+    //       }
+    //       let draw_list = ui.get_window_draw_list();
+    //       draw_list
+    //         .add_rect(ui.item_rect_min(), ui.item_rect_max(), [0., 1., 0.])
+    //         .build();
+    //       draw_list
+    //         .add_image(*texture_id, ui.item_rect_min(), ui.item_rect_max())
+    //         .build();
+    //     } else {
+    //       ui.text("X");
+    //     }
+    //   }
+    // });
 
     config_changed
   }
 
-  fn render_settings(&mut self, ui: &hudhook::imgui::Ui, config: &mut Config) -> bool {
+  fn render_settings(
+    &mut self,
+    ui: &hudhook::imgui::Ui,
+    _textures: &HashMap<&str, TextureId>,
+    config: &mut Config,
+  ) -> bool {
     let mut config_changed = false;
 
     let start_pos = ui.cursor_pos();
