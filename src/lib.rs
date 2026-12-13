@@ -1,4 +1,7 @@
 use hudhook::hooks::dx9::ImguiDx9Hooks;
+
+mod assets;
+mod fb;
 mod gw;
 mod ui;
 mod utils;

@@ -1,56 +1,102 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
-use crate::utils::{CONFIG_PATH, write_file};
+use crate::{
+  fb,
+  utils::{CONFIG_PATH, write_file},
+};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
   pub compass: CompassConfig,
+  pub consumables: ConsumablesConfig,
   pub info: InfoConfig,
   pub window: WindowConfig,
 
   /** If true then windows cannot be moved or resized. */
-  #[serde(default)]
   pub lock_windows: bool,
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct CompassConfig {
   pub enabled: bool,
   pub position: [f32; 2],
   pub size: f32,
 }
 
+impl Default for CompassConfig {
+  fn default() -> Self {
+    Self {
+      enabled: true,
+      position: [0., 0.],
+      size: 200.,
+    }
+  }
+}
+
 #[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConsumablesConfig {
+  pub enabled: bool,
+  pub position: [f32; 2],
+  pub size: [f32; 2],
+  pub collapsed: bool,
+  pub icon_size: f32,
+  pub selected: HashSet<fb::models::ConsumableId>,
+  pub armed: bool,
+}
+
+impl Default for ConsumablesConfig {
+  fn default() -> Self {
+    Self {
+      enabled: true,
+      position: [0., 0.],
+      size: [100., 100.],
+      collapsed: false,
+      icon_size: 32.,
+      selected: HashSet::new(),
+      armed: false,
+    }
+  }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct InfoConfig {
   pub enabled: bool,
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub collapsed: bool,
+}
+
+impl Default for InfoConfig {
+  fn default() -> Self {
+    Self {
+      enabled: false,
+      position: [0., 0.],
+      size: [100., 100.],
+      collapsed: false,
+    }
+  }
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct WindowConfig {
   pub position: [f32; 2],
   pub size: [f32; 2],
+  pub collapsed: bool,
 }
 
-impl Default for Config {
+impl Default for WindowConfig {
   fn default() -> Self {
     Self {
-      compass: CompassConfig {
-        enabled: true,
-        position: [0.0, 0.0],
-        size: 100.0,
-      },
-      info: InfoConfig {
-        enabled: false,
-        position: [0.0, 0.0],
-        size: [100.0, 100.0],
-      },
-      window: WindowConfig {
-        position: [0.0, 0.0],
-        size: [300.0, 200.0],
-      },
-      lock_windows: false,
+      position: [0., 0.],
+      size: [300., 200.],
+      collapsed: false,
     }
   }
 }

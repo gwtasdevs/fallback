@@ -246,7 +246,7 @@ macro_rules! lua_annotations {
   };
 
   (
-    @table $lua:ident $gw:ident $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $table:ident = { $($inner:tt)* },
       $($rest:tt)*
@@ -270,13 +270,13 @@ macro_rules! lua_annotations {
       ])
     }
 
-    lua_annotations!(@table $lua $gw $table [$($path).+ . $table] { $($inner)* });
+    lua_annotations!(@table $lua $root $table [$($path).+ . $table] { $($inner)* });
 
-    lua_annotations!(@table $lua $gw $parent [$($path).+] { $($rest)* });
+    lua_annotations!(@table $lua $root $parent [$($path).+] { $($rest)* });
   };
 
   (
-    @table $lua:ident $gw:ident $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $func:ident = async || -> Result<$ret:ty> $body:block,
       $($rest:tt)*
@@ -301,11 +301,11 @@ macro_rules! lua_annotations {
       ])
     }
 
-    lua_annotations!(@table $lua $gw $parent [$($path).+] { $($rest)* });
+    lua_annotations!(@table $lua $root $parent [$($path).+] { $($rest)* });
   };
 
   (
-    @table $lua:ident $gw:ident $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $func:ident = async |$(#[doc = $param_doc:literal])? $param:ident : mlua::Variadic<$ty:ty>| -> Result<$ret:ty> $body:block,
       $($rest:tt)*
@@ -337,11 +337,11 @@ macro_rules! lua_annotations {
       ])
     }
 
-    lua_annotations!(@table $lua $gw $parent [$($path).+] { $($rest)* });
+    lua_annotations!(@table $lua $root $parent [$($path).+] { $($rest)* });
   };
 
   (
-    @table $lua:ident $gw:ident $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $func:ident = async |$($(#[doc = $param_doc:literal])? $param:ident : $ty:ty),* $(,)?| -> Result<$ret:ty> $body:block,
       $($rest:tt)*
@@ -381,47 +381,45 @@ macro_rules! lua_annotations {
       ])
     }
 
-    lua_annotations!(@table $lua $gw $parent [$($path).+] { $($rest)* });
+    lua_annotations!(@table $lua $root $parent [$($path).+] { $($rest)* });
   };
 
-  (@table $lua:ident $gw:ident $parent:ident [$($path:ident).+] {}) => {};
+  (@table $lua:ident $root:ident $parent:ident [$($path:ident).+] {}) => {};
 }
 
 #[macro_export]
 macro_rules! lua {
-  (|$gw:ident : $gw_ty:ty| $body:tt) => {
+  (|$root:ident : $root_ty:ty| $body:tt) => {
     lua_annotations!($body);
 
-    pub fn create_lua($gw : $gw_ty) -> mlua::Result<mlua::Lua> {
-      let lua = mlua::Lua::new();
-
+    pub fn init(lua: &mlua::Lua, $root : $root_ty) -> mlua::Result<()> {
       let mut globals = lua.globals();
 
       for add_global in inventory::iter::<super::lua_macros::LuaSetupGlobal> {
         add_global.0(&mut globals)?;
       }
 
-      lua!(@root lua $gw $gw_ty $body);
+      lua!(@root lua $root $root_ty $body);
 
-      Ok(lua)
+      Ok(())
     }
   };
 
   (
-    @root $lua:ident $gw:ident $gw_ty:ty {
+    @root $lua:ident $root:ident $root_ty:ty {
       $(#[doc = $doc:literal])?
       $table:ident = { $($inner:tt)* }
     }
   ) => {
     let $table = $lua.create_table()?;
 
-    lua!(@table $lua $gw ($gw_ty) $table [$table] { $($inner)* });
+    lua!(@table $lua $root ($root_ty) $table [$table] { $($inner)* });
 
     $lua.globals().set(stringify!($table), $table)?;
   };
 
   (
-    @table $lua:ident $gw:ident ($gw_ty:ty) $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident ($root_ty:ty) $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $table:ident = { $($inner:tt)* },
       $($rest:tt)*
@@ -429,15 +427,15 @@ macro_rules! lua {
   ) => {
     let $table = $lua.create_table()?;
 
-    lua!(@table $lua $gw ($gw_ty) $table [$($path).+ . $table] { $($inner)* });
+    lua!(@table $lua $root ($root_ty) $table [$($path).+ . $table] { $($inner)* });
 
     $parent.set(stringify!($table), $table)?;
 
-    lua!(@table $lua $gw ($gw_ty) $parent [$($path).+] { $($rest)* })
+    lua!(@table $lua $root ($root_ty) $parent [$($path).+] { $($rest)* })
   };
 
   (
-    @table $lua:ident $gw:ident ($gw_ty:ty) $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident ($root_ty:ty) $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $func:ident = async || -> Result<$ret:ty> $body:block,
       $($rest:tt)*
@@ -445,21 +443,21 @@ macro_rules! lua {
   ) => {
     {
       #[allow(unused_variables)]
-      let $gw = Arc::clone(&$gw);
+      let $root = Arc::clone(&$root);
       $parent.set(stringify!($func), $lua.create_async_function(move |_lua, _: ()| {
         #[allow(unused_variables)]
-        let $gw = Arc::clone(&$gw);
+        let $root = Arc::clone(&$root);
         async move {
           ($body) as mlua::Result<$ret>
         }
       })?)?;
     }
 
-    lua!(@table $lua $gw ($gw_ty) $parent [$($path).+] { $($rest)* })
+    lua!(@table $lua $root ($root_ty) $parent [$($path).+] { $($rest)* })
   };
 
   (
-    @table $lua:ident $gw:ident ($gw_ty:ty) $parent:ident [$($path:ident).+] {
+    @table $lua:ident $root:ident ($root_ty:ty) $parent:ident [$($path:ident).+] {
       $(#[doc = $doc:literal])?
       $func:ident = async |$($(#[doc = $param_doc:literal])? $param:ident : $ty:ty),* $(,)?| -> Result<$ret:ty> $body:block,
       $($rest:tt)*
@@ -467,19 +465,19 @@ macro_rules! lua {
   ) => {
     {
       #[allow(unused_variables)]
-      let $gw = Arc::clone(&$gw);
+      let $root = Arc::clone(&$root);
       #[allow(unused_parens)]
       $parent.set(stringify!($func), $lua.create_async_function(move |_lua, ($($param),*): ($($ty),*)| {
         #[allow(unused_variables)]
-        let $gw = Arc::clone(&$gw);
+        let $root = Arc::clone(&$root);
         async move {
           ($body) as mlua::Result<$ret>
         }
       })?)?;
     }
 
-    lua!(@table $lua $gw ($gw_ty) $parent [$($path).+] { $($rest)* })
+    lua!(@table $lua $root ($root_ty) $parent [$($path).+] { $($rest)* })
   };
 
-  (@table $lua:ident $gw:ident ($gw_ty:ty) $parent:ident [$($path:ident).+] {}) => {};
+  (@table $lua:ident $root:ident ($root_ty:ty) $parent:ident [$($path:ident).+] {}) => {};
 }

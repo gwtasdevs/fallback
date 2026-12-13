@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   ffi::CString,
   sync::{
     Arc,
@@ -9,8 +10,9 @@ use std::{
 use anyhow::Result;
 use hudhook::{
   ImguiRenderLoop, RenderContext,
-  imgui::{self, FontConfig, FontGlyphRanges, FontSource},
+  imgui::{self, FontConfig, FontGlyphRanges, FontSource, TextureId},
 };
+use strum::IntoEnumIterator;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 use windows::Win32::{
@@ -27,6 +29,7 @@ use windows::Win32::{
 use windows_core::{PCSTR, s};
 
 use crate::{
+  fb,
   ui::common::{KeyState, lua::init_lua},
   utils::{self, CONFIG_PATH, IS_VSCODE_INSTALLED},
 };
@@ -34,6 +37,7 @@ use crate::{
 mod common;
 mod compass;
 pub mod config;
+mod consumables;
 mod info;
 mod scripts;
 
@@ -49,9 +53,21 @@ static IS_RIGHT_MOUSE_DOWN: AtomicBool = AtomicBool::new(false);
 const WND_PROC_HOOK_SUBCLASS_ID: usize = 17563;
 
 pub trait Module: Send + Sync {
-  fn render(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
+  fn render(
+    &mut self,
+    ui: &imgui::Ui,
+    textures: &HashMap<&'static str, TextureId>,
+    config: &mut config::Config,
+  ) -> bool;
 
-  fn render_settings(&mut self, ui: &imgui::Ui, config: &mut config::Config) -> bool;
+  fn render_settings(
+    &mut self,
+    ui: &imgui::Ui,
+    textures: &HashMap<&'static str, TextureId>,
+    config: &mut config::Config,
+  ) -> bool;
+
+  fn process_api_messages(&mut self, config: &mut config::Config, messages: &[fb::ApiMessage]) -> bool;
 }
 
 type KeyStateSender = UnboundedSender<KeyState>;
@@ -60,6 +76,7 @@ type Modules = Vec<Box<dyn Module>>;
 pub struct RenderLoop {
   cancel_token: CancellationToken,
   pub config: Option<config::Config>,
+  pub api_message_receiver: Option<UnboundedReceiver<fb::ApiMessage>>,
 
   // The latest KeyState sender.
   pub key_state_sender: Option<KeyStateSender>,
@@ -71,6 +88,8 @@ pub struct RenderLoop {
   pub modules: Option<Modules>,
   // The modules list changes, so use a receiver to keep up-to-date with the latest.
   pub modules_receiver: Option<UnboundedReceiver<Modules>>,
+
+  pub textures: HashMap<&'static str, TextureId>,
 }
 
 impl Default for RenderLoop {
@@ -78,16 +97,18 @@ impl Default for RenderLoop {
     Self {
       cancel_token: CancellationToken::new(),
       config: None,
+      api_message_receiver: None,
       key_state_sender: None,
       key_state_sender_receiver: None,
       modules: None,
       modules_receiver: None,
+      textures: HashMap::new(),
     }
   }
 }
 
 impl ImguiRenderLoop for RenderLoop {
-  fn initialize(&mut self, ctx: &mut imgui::Context, _render_context: &mut dyn RenderContext) {
+  fn initialize(&mut self, ctx: &mut imgui::Context, render_ctx: &mut dyn RenderContext) {
     log::debug!("RenderLoop initialize fn called");
 
     ctx.set_ini_filename(None);
@@ -122,6 +143,18 @@ impl ImguiRenderLoop for RenderLoop {
       },
     ]);
 
+    for consumable_id in crate::fb::models::ConsumableId::iter() {
+      let asset_id = consumables::textures::get_texture_asset_id(&consumable_id);
+      if let Some(image_asset) = crate::assets::get_image(asset_id) {
+        if let Ok(texture_id) = render_ctx.load_texture(image_asset.data, image_asset.width, image_asset.height) {
+          log::debug!("Texture loaded for asset_id: {}", asset_id);
+          self.textures.insert(asset_id, texture_id);
+        }
+      } else {
+        log::warn!("No image found for asset_id: {}", asset_id);
+      }
+    }
+
     let style = ctx.style_mut();
     style.indent_spacing = 5.;
 
@@ -137,7 +170,8 @@ impl ImguiRenderLoop for RenderLoop {
       self.config = Some(config::Config::load());
 
       let cancel_token = self.cancel_token.clone();
-      let (key_state_sender_receiver, modules_receiver) = init_modules(cancel_token).unwrap();
+      let (api_message_receiver, key_state_sender_receiver, modules_receiver) = init_modules(cancel_token).unwrap();
+      self.api_message_receiver = Some(api_message_receiver);
       self.key_state_sender_receiver = Some(key_state_sender_receiver);
       self.modules_receiver = Some(modules_receiver);
 
@@ -200,6 +234,13 @@ impl ImguiRenderLoop for RenderLoop {
     if let Some(config) = self.config.as_mut() {
       let mut config_changed = false;
 
+      let mut api_messages = vec![];
+      if let Some(receiver) = self.api_message_receiver.as_mut() {
+        while let Ok(message) = receiver.try_recv() {
+          api_messages.push(message);
+        }
+      }
+
       // update self.key_state_sender
       if let Some(receiver) = self.key_state_sender_receiver.as_mut() {
         let mut key_state_sender = None;
@@ -237,6 +278,7 @@ impl ImguiRenderLoop for RenderLoop {
       }
 
       ui.window("Fallback!")
+        .collapsed(config.window.collapsed, imgui::Condition::FirstUseEver)
         .position(config.window.position, imgui::Condition::FirstUseEver)
         .size(config.window.size, imgui::Condition::FirstUseEver)
         .build(|| {
@@ -258,7 +300,7 @@ impl ImguiRenderLoop for RenderLoop {
             let _render_settings_token = ui.push_id("render_settings");
             for (i, module) in modules.iter_mut().enumerate() {
               let _token = ui.push_id_usize(i);
-              if module.render_settings(ui, config) {
+              if module.render_settings(ui, &self.textures, config) {
                 config_changed = true;
               }
             }
@@ -277,9 +319,15 @@ impl ImguiRenderLoop for RenderLoop {
 
       if let Some(modules) = self.modules.as_mut() {
         let _render_token = ui.push_id("render");
+
         for (i, module) in modules.iter_mut().enumerate() {
           let _token = ui.push_id_usize(i);
-          if module.render(ui, config) {
+
+          if module.process_api_messages(config, &api_messages) {
+            config_changed = true;
+          }
+
+          if module.render(ui, &self.textures, config) {
             config_changed = true;
           }
         }
@@ -308,8 +356,10 @@ fn init_panic_hook() {
       .map(|l| format!(" at {}:{}", l.file(), l.line()))
       .unwrap_or_default();
 
-    let msg = format!("Panic: {}\n{}", msg, location);
-    log::error!("{}", msg);
+    let backtrace = std::backtrace::Backtrace::force_capture();
+
+    let msg = format!("Panic: {msg}\n{location}\n");
+    log::error!("{msg}{backtrace}");
     let msg = CString::new(msg).unwrap_or_default();
 
     unsafe {
@@ -365,7 +415,12 @@ fn init_logs() -> Result<()> {
 
 fn init_modules(
   cancel_token: CancellationToken,
-) -> Result<(UnboundedReceiver<KeyStateSender>, UnboundedReceiver<Modules>)> {
+) -> Result<(
+  UnboundedReceiver<fb::ApiMessage>,
+  UnboundedReceiver<KeyStateSender>,
+  UnboundedReceiver<Modules>,
+)> {
+  let (api_message_sender, api_message_receiver) = tokio::sync::mpsc::unbounded_channel();
   let (key_state_sender_sender, key_state_sender_receiver) = tokio::sync::mpsc::unbounded_channel();
   let (modules_sender, modules_receiver) = tokio::sync::mpsc::unbounded_channel();
 
@@ -373,7 +428,15 @@ fn init_modules(
     let tokio_runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let handle = tokio_runtime.handle().clone();
     tokio_runtime.block_on(async move {
-      if let Err(err) = sync_modules(key_state_sender_sender, modules_sender, handle, cancel_token).await {
+      if let Err(err) = sync_modules(
+        api_message_sender,
+        key_state_sender_sender,
+        modules_sender,
+        handle,
+        cancel_token,
+      )
+      .await
+      {
         log::error!("Failed creating modules: {}.", err);
       }
     });
@@ -381,20 +444,24 @@ fn init_modules(
     Ok(())
   });
 
-  Ok((key_state_sender_receiver, modules_receiver))
+  Ok((api_message_receiver, key_state_sender_receiver, modules_receiver))
 }
 
 async fn sync_modules(
+  api_message_sender: UnboundedSender<fb::ApiMessage>,
   key_state_sender_sender: UnboundedSender<KeyStateSender>,
   modules_sender: UnboundedSender<Modules>,
   handle: tokio::runtime::Handle,
   cancel_token: CancellationToken,
 ) -> Result<()> {
+  let fb = Arc::new(fb::Fb::new(api_message_sender));
+  log::debug!("FB API initialized.");
+
   let gw = Arc::new(crate::gw::init()?);
   let gw_ref = gw.clone();
   log::debug!("GW API initialized.");
 
-  let lua = Arc::new(init_lua(gw.clone()));
+  let lua = Arc::new(init_lua(fb.clone(), gw.clone()));
   log::debug!("Lua initialized.");
 
   let cancel_token_ref = cancel_token.clone();
@@ -405,6 +472,7 @@ async fn sync_modules(
 
     Ok(vec![
       Box::new(compass::init(gw.clone(), lua.clone(), cancel_token.child_token())?),
+      Box::new(consumables::init(gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(scripts::init(
         gw.clone(),

@@ -6,6 +6,7 @@ pub mod chat;
 pub mod contexts;
 pub mod item;
 pub mod map;
+pub mod packet;
 pub mod player;
 pub mod skill;
 pub mod ui;
@@ -185,9 +186,9 @@ mod tests {
   fn test_access() {
     let buffer = [0usize, 100, 200];
 
-    let array_memory = [(&buffer) as *const usize as usize, 4, 3, 0];
+    let array_memory = [(&raw const buffer) as usize, 4, 3, 0];
 
-    let array = unsafe { Array::<usize>::from_address(&array_memory as *const usize as usize) };
+    let array = unsafe { Array::<usize>::from_address(&raw const array_memory as usize) };
 
     assert_eq!({ array.capacity }, 4);
     assert_eq!({ array.size }, 3);

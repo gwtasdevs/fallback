@@ -1,4 +1,5 @@
 use std::{
+  collections::HashMap,
   f32::consts::FRAC_PI_2,
   sync::Arc,
   time::{Duration, Instant},
@@ -6,12 +7,13 @@ use std::{
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, StyleColor, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId, TreeNodeFlags};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
+  fb::{ApiMessage, compass::CompassApiMessage},
   gw::Gw,
   ui::{Module, common::render, config::Config},
   utils::CONFIG_PATH,
@@ -37,66 +39,31 @@ pub struct Compass {
   _cancel_guard: DropGuard,
 }
 
-unsafe extern "C" fn square_size_callback(data: *mut imgui::sys::ImGuiSizeCallbackData) {
-  unsafe {
-    (*data).DesiredSize.y = (*data).DesiredSize.x;
-  }
-}
-
 impl Module for Compass {
-  fn render(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     if !config.compass.enabled {
       return false;
     }
 
     let mut config_changed = false;
 
-    let draw_list = ui.get_background_draw_list();
-
     if !config.lock_windows {
-      let _bg = ui.push_style_color(StyleColor::WindowBg, [0.0, 0.0, 0.0, 0.0]);
-      let [max_x, max_y] = ui.io().display_size;
-
-      unsafe {
-        imgui::sys::igSetNextWindowSizeConstraints(
-          imgui::sys::ImVec2 { x: 100.0, y: 100.0 },
-          imgui::sys::ImVec2 { x: max_x, y: max_y },
-          Some(square_size_callback),
-          0 as _,
-        );
+      let mut size = [config.compass.size, config.compass.size];
+      if render::resize_window(
+        ui,
+        "##compass",
+        [100., 100.],
+        Some(1.),
+        &mut config.compass.position,
+        &mut size,
+      ) {
+        config.compass.size = size[0];
+        config_changed = true;
       }
-
-      ui.window("##compass")
-        .collapsible(false)
-        .position(config.compass.position, imgui::Condition::FirstUseEver)
-        .position_pivot([0.5, 0.5])
-        .resizable(true)
-        .scroll_bar(false)
-        .size(
-          [config.compass.size, config.compass.size],
-          imgui::Condition::FirstUseEver,
-        )
-        .title_bar(false)
-        .build(|| {
-          let pos = ui.window_pos();
-          let size = ui.window_size();
-          let center_pos = [pos[0] + size[0] * 0.5, pos[1] + size[1] * 0.5];
-          if center_pos != config.compass.position {
-            config.compass.position = center_pos;
-            config_changed = true;
-          }
-
-          if size[0] != config.compass.size {
-            config.compass.size = size[0];
-            config_changed = true;
-          } else if size[1] != config.compass.size {
-            config.compass.size = size[1];
-            config_changed = true;
-          }
-        });
     }
 
     if let Some(player) = self.gw.agent.get_player() {
+      let draw_list = ui.get_background_draw_list();
       let io = ui.io();
       let [mouse_x, mouse_y] = io.mouse_pos;
       let [shift_x, shift_y] = match self.shift {
@@ -105,7 +72,8 @@ impl Module for Compass {
         CompassShift::Shifted { x, y, .. } => [x, y],
       };
       let radius = config.compass.size * 0.5;
-      let [center_x, center_y] = config.compass.position;
+      let [center_x, center_y] = [config.compass.position[0] + radius, config.compass.position[1] + radius];
+      // let [center_x, center_y] = config.compass.position;
       let scale = radius / 5000.;
       let player_x = unsafe { (&raw const (*player).base.x).read_unaligned() };
       let player_y = unsafe { (&raw const (*player).base.y).read_unaligned() };
@@ -455,7 +423,7 @@ impl Module for Compass {
     config_changed
   }
 
-  fn render_settings(&mut self, ui: &imgui::Ui, config: &mut Config) -> bool {
+  fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     let mut config_changed = false;
 
     let start_pos = ui.cursor_pos();
@@ -493,6 +461,27 @@ impl Module for Compass {
       ui.text("No settings available.");
 
       ui.unindent();
+    }
+
+    config_changed
+  }
+
+  fn process_api_messages(&mut self, config: &mut Config, messages: &[ApiMessage]) -> bool {
+    let mut config_changed = false;
+
+    for message in messages {
+      if let ApiMessage::Compass(message) = message {
+        match message {
+          CompassApiMessage::Enable => {
+            config.compass.enabled = true;
+            config_changed = true;
+          }
+          CompassApiMessage::Disable => {
+            config.compass.enabled = false;
+            config_changed = true;
+          }
+        }
+      }
     }
 
     config_changed

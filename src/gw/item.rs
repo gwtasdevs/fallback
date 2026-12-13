@@ -46,12 +46,25 @@ impl Item {
     });
   }
 
-  pub fn use_item_by_model_id(&self, model_id: u32) {
+  pub fn use_item_by_model_id(&self, model_id: u32) -> bool {
     if let Some(item) = self.find_item_by_model_id(model_id)
       && let Some(item_id) = read_ptr!(item, .item_id)
     {
       self.use_item(item_id);
+      return true;
     }
+
+    false
+  }
+
+  pub fn use_first_item_by_model_id(&self, model_ids: &[u32]) -> bool {
+    for model_id in model_ids {
+      if self.use_item_by_model_id(*model_id) {
+        return true;
+      }
+    }
+
+    false
   }
 
   pub fn get_item_by_id(&self, item_id: u32) -> Option<*const models::item::Item> {
@@ -122,6 +135,31 @@ impl Item {
     }
 
     None
+  }
+
+  pub fn count_item_quantity_by_model_ids(&self, model_ids: &[u32]) -> u32 {
+    let mut quantity: u32 = 0;
+
+    if let Some(inventory) = self.get_inventory() {
+      let storage_items = [
+        read_ptr!(inventory, .storage_backpack.items),
+        read_ptr!(inventory, .storage_belt_pouch_bag.items),
+        read_ptr!(inventory, .storage_bag_1.items),
+        read_ptr!(inventory, .storage_bag_2.items),
+        read_ptr!(inventory, .storage_equipment_pack.items),
+      ];
+      for items in storage_items.into_iter().flatten() {
+        for item in items.into_iter() {
+          if let Some(model_id) = read_ptr!(item, .model_id)
+            && model_ids.contains(&model_id)
+          {
+            quantity += (unsafe { (&raw const (*item).quantity).read_unaligned() } as u32);
+          }
+        }
+      }
+    }
+
+    quantity
   }
 }
 

@@ -4,16 +4,23 @@ use anyhow::{Result, anyhow};
 use indoc::indoc;
 use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator};
 
-use crate::gw::Gw;
+use crate::{fb::Fb, gw::Gw};
 
 mod annotations;
+mod fb;
 mod gw;
 pub mod lua_macros;
 mod models;
 
-pub fn init_lua(gw: Arc<Gw>) -> mlua::Lua {
+pub fn init_lua(fb: Arc<Fb>, gw: Arc<Gw>) -> mlua::Lua {
   let _ = annotations::write_annotations();
-  gw::create_lua(gw).unwrap()
+
+  let lua = mlua::Lua::new();
+
+  fb::init(&lua, fb).unwrap();
+  gw::init(&lua, gw).unwrap();
+
+  lua
 }
 
 pub fn execute_script(lua: &mlua::Lua, path: &Path, code: &str) -> Result<mlua::Table> {

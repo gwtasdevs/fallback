@@ -13,7 +13,7 @@ A tool for Guild Wars speedclear runners.
 ## User Settings
 Settings are stored in `C:\Users\<your name>\Documents\GWFallback\`, which contains:
 
-* `main.yml` for the basic settings. This should not need to edited manually.
+* `main.yml` for the basic settings. This should not need to be edited manually.
 * The folder `logs/` for debug logs.
 * The lua script folders `markers/`, and `scripts/`.
 

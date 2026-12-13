@@ -106,7 +106,6 @@ pub async fn watch_ui(
   log::debug!("Watching for ui changes.");
 
   while let Some(messages) = receiver.recv().await {
-    log::debug!("UI message event received.");
     if messages.is_empty() {
       log::debug!("UI message event has no messages.");
       continue;
@@ -120,11 +119,9 @@ pub async fn watch_ui(
         log::debug!("UI update message: {:?}.", message);
         match message {
           UiMessage::OpenCodeEditor { path } => {
-            log::debug!("OpenCodeEditor message received.");
             crate::utils::open_in_vscode(&root.path, path);
           }
           UiMessage::OpenFileExplorer { path } => {
-            log::debug!("OpenFileExplorer message received.");
             if path.is_dir() {
               crate::utils::open_in_file_explorer(path);
             } else {
@@ -139,7 +136,6 @@ pub async fn watch_ui(
             }
           }
           UiMessage::AddScript { parent_path, name } => {
-            log::debug!("AddScript message received.");
             if let Some(parent) = find_descendant_group(&mut root, parent_path) {
               let path = parent_path.join(name.to_owned() + ".lua");
               let script = Script::new(lua.clone(), path.clone());
@@ -157,7 +153,6 @@ pub async fn watch_ui(
             }
           }
           UiMessage::AddScriptGroup { parent_path, name } => {
-            log::debug!("AddScriptGroup message received");
             if let Some(parent) = find_descendant_group(&mut root, parent_path) {
               let path = parent_path.join(name);
               let group = ScriptGroup::new(lua.clone(), path.clone(), false);
@@ -182,13 +177,6 @@ pub async fn watch_ui(
             throttle,
             triggers,
           } => {
-            log::debug!(
-              "ModifyScript message received: enabled: {:?}, name: {:?}, throttle: {:?}, triggers: {:?}.",
-              enabled,
-              name,
-              throttle,
-              triggers,
-            );
             let update_script = |script: &mut Script| {
               if let Some(enabled) = enabled {
                 script.enabled = *enabled;
@@ -240,10 +228,6 @@ pub async fn watch_ui(
             };
           }
           UiMessage::ModifyScriptLastTriggered { path, last_triggered } => {
-            log::debug!(
-              "ModifyScriptLastTriggered message received: last_triggered: {:?}.",
-              last_triggered
-            );
             if let Some(script) = find_descendant_script(&mut root, path) {
               script.last_triggered = *last_triggered;
             } else {
@@ -256,11 +240,6 @@ pub async fn watch_ui(
             enabled,
             name,
           } => {
-            log::debug!(
-              "ModifyScriptGroup message received: enabled: {:?}, name: {:?}.",
-              enabled,
-              name
-            );
             let update_group = |group: &mut ScriptGroup| {
               if let Some(enabled) = enabled {
                 group.enabled = *enabled;
@@ -306,7 +285,6 @@ pub async fn watch_ui(
             };
           }
           UiMessage::RemoveScript { path } => {
-            log::debug!("RemoveScript message received.");
             let result = path.parent().and_then(|parent_path| {
               let parent = find_descendant_group(&mut root, parent_path)?;
               let index = parent.child_scripts.iter().position(|s| s.path == *path)?;
@@ -320,7 +298,6 @@ pub async fn watch_ui(
             }
           }
           UiMessage::RemoveScriptGroup { path } => {
-            log::debug!("RemoveScriptGroup message received.");
             let result = path.parent().and_then(|parent_path| {
               let parent = find_descendant_group(&mut root, parent_path)?;
               let index = parent.child_groups.iter().position(|s| s.path == *path)?;
