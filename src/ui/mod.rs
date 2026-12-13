@@ -143,7 +143,7 @@ impl ImguiRenderLoop for RenderLoop {
     ]);
 
     for consumable_id in crate::fb::models::ConsumableId::iter() {
-      let asset_id = consumables::textures::get_texture_asset_id(consumable_id);
+      let asset_id = consumables::textures::get_texture_asset_id(&consumable_id);
       if let Some(image_asset) = crate::assets::get_image(asset_id) {
         if let Ok(texture_id) = render_ctx.load_texture(image_asset.data, image_asset.width, image_asset.height) {
           log::debug!("Texture loaded for asset_id: {}", asset_id);
@@ -352,8 +352,10 @@ fn init_panic_hook() {
       .map(|l| format!(" at {}:{}", l.file(), l.line()))
       .unwrap_or_default();
 
-    let msg = format!("Panic: {}\n{}", msg, location);
-    log::error!("{}", msg);
+    let backtrace = std::backtrace::Backtrace::force_capture();
+
+    let msg = format!("Panic: {msg}\n{location}\n");
+    log::error!("{msg}{backtrace}");
     let msg = CString::new(msg).unwrap_or_default();
 
     unsafe {

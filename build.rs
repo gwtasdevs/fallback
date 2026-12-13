@@ -26,7 +26,7 @@ fn collect_images(dir: &Path) -> std::io::Result<Vec<std::path::PathBuf>> {
 fn main() {
   let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
   let assets_dir = Path::new(&manifest_dir).join("assets");
-  println!("cargo:rerun-if-changed=assets");
+  println!("cargo::rerun-if-changed=assets");
 
   let out_dir = env::var("OUT_DIR").unwrap();
   let out_path = Path::new(&out_dir);
@@ -36,7 +36,7 @@ fn main() {
   let image_paths = collect_images(&assets_dir).unwrap();
 
   for path in image_paths {
-    println!("cargo:rerun-if-changed={}", path.display());
+    println!("cargo::rerun-if-changed={}", path.display());
 
     let img = image::open(&path)
       .unwrap_or_else(|e| panic!("Failed to decode {}: {e}", path.display()))
@@ -44,15 +44,17 @@ fn main() {
     let (width, height) = img.dimensions();
 
     let relative_path = path.strip_prefix(&assets_dir).unwrap();
+    let asset_id = relative_path.to_str().unwrap().replace(r"\", "/");
 
     let rgba_filename = relative_path.with_extension("rgba");
     let rgba_path = out_path.join(&rgba_filename);
     if let Some(parent) = rgba_path.parent() {
       fs::create_dir_all(parent).unwrap();
     }
-    fs::write(rgba_path, img.as_raw()).unwrap();
+    if let Err(err) = fs::write(&rgba_path, img.as_raw()) {
+      println!("cargo::warning={}{err}", rgba_path.display());
+    }
 
-    let asset_id = relative_path.to_str().unwrap().replace(r"\", "/");
     let rgba_filename = rgba_filename.to_str().unwrap().replace(r"\", "/");
     entries_code.push_str(&format!(
       r#"br"{asset_id}" => Some(ImageAsset {{

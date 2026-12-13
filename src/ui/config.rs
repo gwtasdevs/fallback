@@ -44,7 +44,9 @@ pub struct ConsumablesConfig {
   pub position: [f32; 2],
   pub size: [f32; 2],
   pub collapsed: bool,
+  pub icon_size: f32,
   pub selected: HashSet<fb::models::ConsumableId>,
+  pub armed: bool,
 }
 
 impl Default for ConsumablesConfig {
@@ -54,7 +56,9 @@ impl Default for ConsumablesConfig {
       position: [0., 0.],
       size: [100., 100.],
       collapsed: false,
+      icon_size: 32.,
       selected: HashSet::new(),
+      armed: false,
     }
   }
 }

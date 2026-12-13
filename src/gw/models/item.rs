@@ -143,7 +143,11 @@ pub struct Item {
   /* +034 */ pub encoded_name: *const u16,
   /* +038 */ pub encoded_complete_name: *const u16,
   /* +03c */ single_item_name: *const u16,
-  /* +040 */ _unknown2: [u8; 0x14],
+  /* +040 */ _unknown2: [u8; 0xc],
+  /* +04c */ pub quantity: u16,
+  /* +04e */ equipped: u8,
+  /* +04f */ profession: u8,
+  /* +050 */ _unknown4: [u8; 0x4],
   /* +054 */
 }
 

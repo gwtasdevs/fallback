@@ -9,7 +9,6 @@ use std::{
 
 use anyhow::Result;
 use hudhook::imgui::{self, TextureId, TreeNodeFlags};
-use strum::IntoEnumIterator;
 
 use crate::{
   fb::{ApiMessage, consumables::ConsumablesApiMessage, models::ConsumableId},
@@ -31,6 +30,29 @@ pub mod textures;
 const DELAY: Duration = Duration::from_millis(5000);
 const OVERLAP: Duration = Duration::from_millis(1000);
 const OVERLAP_LONG: Duration = Duration::from_millis(1500);
+
+const DISPLAY_LIST: &[ConsumableId] = &[
+  ConsumableId::EssenceOfCelerity,
+  ConsumableId::GrailOfMight,
+  ConsumableId::ArmorOfSalvation,
+  ConsumableId::RedRockCandy,
+  ConsumableId::BlueRockCandy,
+  ConsumableId::GreenRockCandy,
+  ConsumableId::BirthdayCupcake,
+  ConsumableId::CandyApple,
+  ConsumableId::SliceOfPumpkinPie,
+  ConsumableId::GoldenEgg,
+  ConsumableId::CandyCorn,
+  ConsumableId::LunarFortune,
+  ConsumableId::DrakeKabob,
+  ConsumableId::BowlOfSkalefinSoup,
+  ConsumableId::PahnaiSalad,
+  ConsumableId::WarSupply,
+  ConsumableId::Alcohol,
+  ConsumableId::MoraleBoost5,
+  ConsumableId::MoraleBoost10,
+  ConsumableId::OutpostSpeedBoost,
+];
 
 const MULTI_EFFECT_CONSUMABLES: &[(u32, &[ConsumableId])] = &[
   (
@@ -54,7 +76,7 @@ const MULTI_EFFECT_CONSUMABLES: &[(u32, &[ConsumableId])] = &[
   ),
 ];
 
-const fn get_consumable_item_model_ids(consumable_id: ConsumableId) -> &'static [u32] {
+const fn get_consumable_item_model_ids(consumable_id: &ConsumableId) -> &'static [u32] {
   match consumable_id {
     ConsumableId::Alcohol => &[
       constants::item::consumables::HuntersAle,
@@ -112,7 +134,8 @@ const fn get_consumable_item_model_ids(consumable_id: ConsumableId) -> &'static 
     ConsumableId::RedRockCandy => &[constants::item::consumables::RedRockCandy],
     ConsumableId::SliceOfPumpkinPie => &[constants::item::consumables::SliceOfPumpkinPie],
     ConsumableId::WarSupply => &[constants::item::consumables::WarSupply],
-    _ => &[],
+    ConsumableId::MoraleBoost5 => &[constants::item::consumables::Honeycomb],
+    ConsumableId::MoraleBoost10 => &[constants::item::consumables::PumpkinCookie],
   }
 }
 
@@ -221,7 +244,7 @@ impl Consumables {
           }
         }
         _ => {
-          let item_model_ids = get_consumable_item_model_ids(*consumable_id);
+          let item_model_ids = get_consumable_item_model_ids(consumable_id);
           if self.gw.item.use_first_item_by_model_id(item_model_ids) {
             self.last_used.insert(*consumable_id, now);
           }
@@ -236,7 +259,7 @@ impl Consumables {
         continue;
       }
 
-      let item_model_ids = get_consumable_item_model_ids(*consumable_id);
+      let item_model_ids = get_consumable_item_model_ids(consumable_id);
       if self.gw.item.use_first_item_by_model_id(item_model_ids) {
         self.last_used.insert(*consumable_id, Instant::now());
       }
@@ -312,14 +335,35 @@ impl Module for Consumables {
 
         let draw_list = ui.get_window_draw_list();
 
-        let icon_size = 64.;
+        let icon_size = config.consumables.icon_size;
+        let border = 2.;
+        let armed_color = [0., 0.5, 0.];
         let available_width = ui.content_region_avail()[0];
         let spacing_x = ui.clone_style().item_spacing[0];
         let columns = ((available_width + spacing_x) / (icon_size + spacing_x))
           .max(1.)
           .floor() as usize;
 
-        for (i, consumable_id) in ConsumableId::iter().enumerate() {
+        if ui.button_with_size(
+          if config.consumables.armed { "Armed" } else { "Disarmed" },
+          [available_width, 0.],
+        ) {
+          config.consumables.armed = !config.consumables.armed;
+          config_changed = true;
+        }
+        if config.consumables.armed {
+          draw_list
+            .add_rect(ui.item_rect_min(), ui.item_rect_max(), armed_color)
+            .thickness(border)
+            .build();
+        }
+
+        for (i, consumable_id) in DISPLAY_LIST.iter().enumerate() {
+          let enabled = config.consumables.selected.contains(consumable_id);
+
+          let item_model_ids = get_consumable_item_model_ids(consumable_id);
+          let quantity = self.gw.item.count_item_quantity_by_model_ids(item_model_ids);
+
           if i % columns != 0 {
             ui.same_line();
           }
@@ -329,61 +373,26 @@ impl Module for Consumables {
 
           if let Some(texture_id) = texture_id {
             if ui.invisible_button(format!("##{asset_id}"), [icon_size, icon_size]) {
-              // enable/disable
+              if enabled {
+                config.consumables.selected.remove(consumable_id);
+              } else {
+                config.consumables.selected.insert(*consumable_id);
+              }
+              config_changed = true;
             }
-            draw_list
-              .add_image(*texture_id, ui.item_rect_min(), ui.item_rect_max())
-              .build();
-            draw_list
-              .add_rect(ui.item_rect_min(), ui.item_rect_max(), [0., 1., 0.])
-              .build();
+
+            let tl = ui.item_rect_min();
+            let br = ui.item_rect_max();
+            if enabled {
+              draw_list.add_rect(tl, br, armed_color).filled(true).build();
+            }
+            draw_list.add_image(*texture_id, tl, br).build();
+            draw_list.add_text(tl, [1., 1., 1.], format!("{quantity}"));
           } else {
             ui.text("X");
           }
         }
       });
-
-    // if !config.lock_windows
-    //   && render::resize_window(
-    //     ui,
-    //     "##consumables",
-    //     [100., 100.],
-    //     None,
-    //     &mut config.consumables.position,
-    //     &mut config.consumables.size,
-    //   )
-    // {
-    //   config_changed = true;
-    // }
-
-    // let draw_list = ui.get_background_draw_list();
-    // let min_bounds = config.consumables.position;
-    // let max_bounds = [
-    //   min_bounds[0] + config.consumables.size[0],
-    //   min_bounds[1] + config.consumables.size[1],
-    // ];
-
-    // draw_list.with_clip_rect(min_bounds, max_bounds, || {
-    //   for (i, consumable_id) in ConsumableId::iter().enumerate() {
-    //     let asset_id = textures::get_texture_asset_id(consumable_id);
-    //     let texture_id = textures.get(asset_id);
-
-    //     if let Some(texture_id) = texture_id {
-    //       if ui.invisible_button(format!("##{asset_id}"), [64., 64.]) {
-    //         // enable/disable
-    //       }
-    //       let draw_list = ui.get_window_draw_list();
-    //       draw_list
-    //         .add_rect(ui.item_rect_min(), ui.item_rect_max(), [0., 1., 0.])
-    //         .build();
-    //       draw_list
-    //         .add_image(*texture_id, ui.item_rect_min(), ui.item_rect_max())
-    //         .build();
-    //     } else {
-    //       ui.text("X");
-    //     }
-    //   }
-    // });
 
     config_changed
   }
@@ -428,7 +437,11 @@ impl Module for Consumables {
     if let Some(_token) = tree {
       ui.indent();
 
-      ui.text("No settings available.");
+      let mut icon_size = config.consumables.icon_size as i32;
+      if ui.slider("Icon Size", 6, 128, &mut icon_size) {
+        config.consumables.icon_size = icon_size as f32;
+        config_changed = true;
+      }
 
       ui.unindent();
     }

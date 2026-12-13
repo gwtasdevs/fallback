@@ -1,6 +1,6 @@
 use crate::fb::models::ConsumableId;
 
-pub const fn get_texture_asset_id(consumable_id: ConsumableId) -> &'static str {
+pub const fn get_texture_asset_id(consumable_id: &ConsumableId) -> &'static str {
   match consumable_id {
     ConsumableId::Alcohol => "consumables/Alcohol.png",
     ConsumableId::ArmorOfSalvation => "consumables/ArmorOfSalvation.png",

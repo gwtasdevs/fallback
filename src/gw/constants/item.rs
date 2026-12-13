@@ -73,7 +73,7 @@ pub mod consumables {
   // outpost speed boosts 50%
   pub const SugaryBlueDrink: u32 = 21812;
   pub const ChocolateBunny: u32 = 22644;
-  // DeliciousCake = ,
+  // DeliciousCake = , // 50 sweet-tooth points
   pub const MinisTreatOfPurity: u32 = 30208;
 
   // outpost speed boosts 25%

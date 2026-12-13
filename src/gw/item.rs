@@ -136,6 +136,31 @@ impl Item {
 
     None
   }
+
+  pub fn count_item_quantity_by_model_ids(&self, model_ids: &[u32]) -> u32 {
+    let mut quantity: u32 = 0;
+
+    if let Some(inventory) = self.get_inventory() {
+      let storage_items = [
+        read_ptr!(inventory, .storage_backpack.items),
+        read_ptr!(inventory, .storage_belt_pouch_bag.items),
+        read_ptr!(inventory, .storage_bag_1.items),
+        read_ptr!(inventory, .storage_bag_2.items),
+        read_ptr!(inventory, .storage_equipment_pack.items),
+      ];
+      for items in storage_items.into_iter().flatten() {
+        for item in items.into_iter() {
+          if let Some(model_id) = read_ptr!(item, .model_id)
+            && model_ids.contains(&model_id)
+          {
+            quantity += (unsafe { (&raw const (*item).quantity).read_unaligned() } as u32);
+          }
+        }
+      }
+    }
+
+    quantity
+  }
 }
 
 pub fn init(

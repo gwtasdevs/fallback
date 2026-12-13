@@ -35,7 +35,7 @@ struct PacketReceivedHandler {
 }
 
 type PacketReceivedCallback = dyn Fn(usize) -> bool + Send + Sync;
-type PacketReceivedHooks = HashMap<Uuid, Vec<Box<PacketReceivedCallback>>>;
+type PacketReceivedHooks = HashMap<Uuid, Box<PacketReceivedCallback>>;
 
 static PACKET_RECEIVED_HOOKS: LazyLock<RwLock<HashMap<usize, PacketReceivedHooks>>> =
   LazyLock::new(|| RwLock::new(HashMap::new()));
@@ -54,10 +54,8 @@ unsafe extern "cdecl" fn packet_received_handler(packet_ptr: usize) -> bool {
     {
       let mut blocked = false;
 
-      for hooks in hooks_by_id.values() {
-        for hook in hooks.iter() {
-          blocked |= hook(packet_ptr);
-        }
+      for hook in hooks_by_id.values() {
+        blocked |= hook(packet_ptr);
       }
 
       if !blocked {
@@ -79,7 +77,9 @@ fn hook_packet_received_handler(handlers_ptr: *const Array<PacketReceivedHandler
     let original_fn = unsafe { handler_fn_ptr.read_unaligned() };
 
     original_fns.insert(header, original_fn);
-    unsafe { *handler_fn_ptr = packet_received_handler };
+    unsafe {
+      handler_fn_ptr.write_unaligned(packet_received_handler);
+    };
   }
 }
 
@@ -106,7 +106,9 @@ impl Drop for Packet {
         for (header, original_fn) in original_fns.drain() {
           let handler_ptr = handlers.get_ptr(header) as *mut PacketReceivedHandler;
           let handler_fn_ptr = unsafe { &raw mut (*handler_ptr).handler_fn };
-          unsafe { *handler_fn_ptr = original_fn };
+          unsafe {
+            handler_fn_ptr.write_unaligned(original_fn);
+          }
         }
       } else {
         original_fns.clear();
@@ -140,20 +142,15 @@ impl Packet {
     });
   }
 
-  pub fn register_packet_received_hook<T>(
+  pub fn register_packet_received_hook<T: models::packet::Packet>(
     &self,
     header: usize,
     func: impl Fn(*const T) -> bool + Send + Sync + 'static,
-  ) -> Uuid
-  where
-    // F: Fn(*const T) -> bool + Send + Sync + 'static,
-    T: models::packet::Packet,
-  {
+  ) -> Uuid {
     let id = Uuid::new_v4();
     if let Ok(mut hooks_by_packet_header) = PACKET_RECEIVED_HOOKS.write() {
       let hooks_by_id = hooks_by_packet_header.entry(header).or_insert(HashMap::new());
-      let hooks = hooks_by_id.entry(id).or_insert(vec![]);
-      hooks.push(Box::new(move |packet| func(packet as *const T)));
+      hooks_by_id.insert(id, Box::new(move |packet| func(packet as *const T)));
 
       if let Ok(handlers_ptr) = self.packet_received_handlers_ptr.lock()
         && *handlers_ptr != 0
