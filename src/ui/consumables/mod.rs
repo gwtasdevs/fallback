@@ -455,12 +455,12 @@ impl Module for Consumables {
     for message in messages {
       if let ApiMessage::Consumables(message) = message {
         match message {
-          ConsumablesApiMessage::Enable => {
-            config.consumables.enabled = true;
+          ConsumablesApiMessage::Arm => {
+            config.consumables.armed = true;
             config_changed = true;
           }
-          ConsumablesApiMessage::Disable => {
-            config.consumables.enabled = true;
+          ConsumablesApiMessage::Disarm => {
+            config.consumables.armed = false;
             config_changed = true;
           }
           ConsumablesApiMessage::EnableById(id) => {

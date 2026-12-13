@@ -4,8 +4,8 @@ use crate::fb::{ApiMessage, models};
 
 #[derive(Clone)]
 pub enum ConsumablesApiMessage {
-  Enable,
-  Disable,
+  Arm,
+  Disarm,
   EnableById(models::ConsumableId),
   DisableById(models::ConsumableId),
 }
@@ -19,12 +19,12 @@ impl Consumables {
     Self { sender }
   }
 
-  pub fn enable(&self) {
-    self.send(ConsumablesApiMessage::Enable);
+  pub fn arm(&self) {
+    self.send(ConsumablesApiMessage::Arm);
   }
 
-  pub fn disable(&self) {
-    self.send(ConsumablesApiMessage::Disable);
+  pub fn disarm(&self) {
+    self.send(ConsumablesApiMessage::Disarm);
   }
 
   pub fn enable_by_id(&self, consumable_id: models::ConsumableId) {
