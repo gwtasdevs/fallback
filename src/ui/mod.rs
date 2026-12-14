@@ -43,7 +43,7 @@ mod scripts;
 
 const FA_FONT: &[u8] = include_bytes!(concat!(
   env!("CARGO_MANIFEST_DIR"),
-  "/fonts/Font Awesome 7 Free-Solid-900.otf"
+  "/assets/Font Awesome 7 Free-Solid-900.otf"
 ));
 static DEFAULT_SCRIPTS: include_dir::Dir<'_> = include_dir::include_dir!("$CARGO_MANIFEST_DIR/default_scripts");
 
