@@ -1,4 +1,4 @@
-use crate::gw::models::skill::SkillId;
+use crate::gw::models::{Array, skill::SkillId};
 
 #[repr(C, packed)]
 pub struct TooltipInfo {
@@ -8,6 +8,62 @@ pub struct TooltipInfo {
   /* +00c */ tooltip_type: u32,
   /* +010 */ _unknown1: [u8; 0x8],
   /* +018 */
+}
+
+#[repr(C, packed)]
+pub struct FramePosition {
+  /* +000 */ flags: u32,
+  /* +004 */ left: f32,
+  /* +008 */ bottom: f32,
+  /* +00c */ right: f32,
+  /* +010 */ top: f32,
+  /* +014 */ content_left: f32,
+  /* +018 */ content_bottom: f32,
+  /* +01c */ content_right: f32,
+  /* +020 */ content_top: f32,
+  /* +024 */ _unknown0: f32,
+  /* +028 */ scale: f32,
+  /* +02c */ viewport_width: f32,
+  /* +030 */ viewport_height: f32,
+  /* +034 */ screen_left: f32,
+  /* +038 */ screen_bottom: f32,
+  /* +03c */ screen_right: f32,
+  /* +040 */ screen_top: f32,
+  /* +044 */
+}
+
+#[repr(C, packed)]
+pub struct FrameRelation {
+  /* +000 */ parent: *const FrameRelation,
+  /* +004 */ _unknown0: [u8; 0xc],
+  /* +010 */ pub frame_hash_id: u32,
+  /* +014 */ siblings: [u32; 0x2],
+  /* +01c */
+}
+
+#[repr(C, packed)]
+pub struct Frame {
+  /* +000 */ _unknown0: [u8; 0x8],
+  /* +008 */ frame_layout: u32,
+  /* +00c */ _unknown1: [u8; 0xc],
+  /* +018 */ visibility_flags: u32,
+  /* +01c */ _unknown2: u32,
+  /* +020 */ frame_type: u32,
+  /* +024 */ template_type: u32,
+  /* +028 */ _unknown3: [u8; 0x80],
+  /* +0a8 */ frame_callbacks: Array<usize>,
+  /* +0b8 */ child_offset_id: u32,
+  /* +0bc */ frame_id: u32,
+  /* +0c0 */ _unknown4: [u8; 0x18],
+  /* +0d8 */ position: FramePosition,
+  /* +11c */ _unknown5: [u8; 0xc],
+  /* +128 */ pub relation: FrameRelation,
+  /* +144 */ _unknown6: [u8; 0x48],
+  /* +18c */ state: u32,
+  /* +190 */ _unknown7: [u8; 0x1c],
+  /* +1ac */ tooltip_info: *const TooltipInfo,
+  /* +1b0 */ _unknown8: [u8; 0x18],
+  /* +1c8 */
 }
 
 impl TooltipInfo {
@@ -58,5 +114,18 @@ pub fn get_tooltip_skill_id(tooltip: *const TooltipInfo) -> Option<SkillId> {
     SkillId::from_repr(skill_id)
   } else {
     None
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn test_struct_sizes() {
+    assert_eq!(std::mem::size_of::<TooltipInfo>(), 0x18);
+    assert_eq!(std::mem::size_of::<FramePosition>(), 0x44);
+    assert_eq!(std::mem::size_of::<FrameRelation>(), 0x1c);
+    assert_eq!(std::mem::size_of::<Frame>(), 0x1c8);
   }
 }

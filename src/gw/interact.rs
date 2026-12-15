@@ -125,7 +125,7 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     });
 
   let npc_dialog_ui_callback_hook = Hook::new(npc_dialog_ui_callback)?;
-  let destroy_frame_ui_message_id = ui.destroy_frame_ui_message_id;
+  let destroy_frame_ui_message_id = ui.frame.destroy_frame_ui_message_id;
   let available_dialogs_ref = available_dialogs.clone();
   let npc_dialog_ui_callback_hook_id = npc_dialog_ui_callback_hook.register_hook(move |reg| {
     let esp = reg.esp as *const usize;

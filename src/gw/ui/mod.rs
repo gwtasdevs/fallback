@@ -12,19 +12,20 @@ use crate::{
   parallel, pattern,
 };
 
+mod frame;
+
 pub struct Ui {
   thread: Arc<crate::gw::thread::Thread>,
 
+  pub frame: frame::Frame,
+
   pub send_ui_message_fn: usize,
-  #[expect(unused)]
-  send_frame_ui_message_fn: usize,
   async_decode_string_fn: unsafe extern "cdecl" fn(
     encoded_str: usize,
     callback: unsafe extern "cdecl" fn(w_param: usize, result: *const u16),
     w_param: usize,
   ) -> usize,
   send_ui_message_hook: Hook<'static>,
-  pub destroy_frame_ui_message_id: usize,
   current_tooltip_ptr: usize,
   encoded_string_cache: Arc<Mutex<HashMap<Vec<u16>, Option<String>>>>,
 }
@@ -225,16 +226,9 @@ unsafe extern "cdecl" fn async_decode_string_cache_callback(data_ptr: usize, dec
 }
 
 pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>) -> Result<Ui> {
-  let (
-    send_ui_message_fn,
-    send_frame_ui_message_fn,
-    destroy_frame_ui_message_id,
-    current_tooltip_ptr,
-    async_decode_string_fn,
-  ) = parallel![
+  let (frame, send_ui_message_fn, current_tooltip_ptr, async_decode_string_fn) = parallel![
+    || frame::init(scanner),
     || find_send_ui_message_function(scanner).context("Could not find send_ui_message function."),
-    || find_send_frame_ui_message_function(scanner).context("Could not find send_frame_ui_message function."),
-    || find_destroy_frame_ui_message_id(scanner).context("Could not find destroy_frame ui message id."),
     || find_current_tooltip_pointer(scanner).context("Could not find current_tooltip pointer."),
     || find_async_decode_string_function(scanner).context("Could not find async_decode_string function."),
   ]?;
@@ -244,11 +238,10 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>) -> Result
   Ok(Ui {
     thread,
 
+    frame,
     send_ui_message_fn,
-    send_frame_ui_message_fn,
     async_decode_string_fn: unsafe { std::mem::transmute(async_decode_string_fn) },
     send_ui_message_hook,
-    destroy_frame_ui_message_id,
     current_tooltip_ptr,
     encoded_string_cache: Arc::new(Mutex::new(HashMap::new())),
   })
@@ -268,30 +261,6 @@ fn find_send_ui_message_function(scanner: &Scanner) -> Result<usize> {
   log::debug!("Scanned send_ui_message_function: 0x{:08X}", send_ui_message_function);
 
   Ok(send_ui_message_function)
-}
-
-fn find_send_frame_ui_message_function(scanner: &Scanner) -> Result<usize> {
-  let address = scanner.scan_for_assertion(Some(r"P:\Code\Engine\Frame\FrRelation.cpp"), Some(r"testNode"))?;
-
-  let pattern = pattern![
-    0x6a, 0x00,          // PUSH 0x0
-    0x6a, 0x01,          // PUSH 0x1
-    0x6a, 0x02,          // PUSH 0x2
-    0x8d, ?, ?, ?, ?, ?, // LEA ECX, [... + ...]
-    0xe8,                // CALL send_frame_ui_message_function
-  ];
-  let address = scanner.scan_from(&pattern, address)? + pattern.len() - 1;
-  let send_frame_ui_message_function = scanner.follow_call(address)?;
-  log::debug!(
-    "Scanned send_frame_ui_message_function: 0x{:08X}",
-    send_frame_ui_message_function
-  );
-
-  Ok(send_frame_ui_message_function)
-}
-
-fn find_destroy_frame_ui_message_id(_scanner: &Scanner) -> Result<usize> {
-  Ok(0xb)
 }
 
 fn find_current_tooltip_pointer(scanner: &Scanner) -> Result<usize> {
