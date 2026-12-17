@@ -1,18 +1,36 @@
-use crate::{
-  gw::{models::Array, scan::Scanner},
-  parallel, pattern,
-};
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
 
+use crate::{
+  gw::{models::Array, render::Render, scan::Scanner},
+  parallel, pattern, read_ptr,
+};
+
 pub struct Frame {
+  render: Arc<Render>,
+
   frame_array_ptr: usize,
   #[expect(unused)]
   send_frame_ui_message_fn: usize,
+  get_child_frame_id_fn: unsafe extern "cdecl" fn(parent_frame_id: u32, ofsset: u32) -> u32,
   create_hash_fn: unsafe extern "cdecl" fn(value: *const u16, seed: i32) -> u32,
   pub destroy_frame_ui_message_id: usize,
 }
 
 impl Frame {
+  pub fn get_frame_by_id(&self, frame_id: u32) -> *const super::models::ui::Frame {
+    let frames = unsafe { (self.frame_array_ptr as *const Array<*const super::models::ui::Frame>).read_unaligned() };
+    if frame_id >= frames.size {
+      return std::ptr::null();
+    }
+
+    frames
+      .get(frame_id as usize)
+      .filter(|&frame| self.is_frame_valid(frame))
+      .unwrap_or(std::ptr::null())
+  }
+
   pub fn get_frame_by_label(&self, label: &str) -> *const super::models::ui::Frame {
     let hash_id = self.create_hash(label);
     if hash_id == 0 {
@@ -22,7 +40,7 @@ impl Frame {
     let frames = unsafe { (self.frame_array_ptr as *const Array<*const super::models::ui::Frame>).read_unaligned() };
 
     for frame in frames.into_iter() {
-      if frame.is_null() || (frame as usize) == 0xffffffff {
+      if !self.is_frame_valid(frame) {
         continue;
       }
 
@@ -35,23 +53,82 @@ impl Frame {
     std::ptr::null()
   }
 
+  pub fn get_child_frame(
+    &self,
+    parent: *const super::models::ui::Frame,
+    offset: u32,
+  ) -> *const super::models::ui::Frame {
+    if parent.is_null() {
+      return std::ptr::null();
+    }
+
+    let parent_frame_id = unsafe { (&raw const (*parent).frame_id).read_unaligned() };
+
+    let id = unsafe { (self.get_child_frame_id_fn)(parent_frame_id, offset) };
+    self.get_frame_by_id(id)
+  }
+
+  fn is_frame_valid(&self, frame: *const super::models::ui::Frame) -> bool {
+    !frame.is_null() && (frame as usize) != 0xffffffff
+  }
+
+  pub fn get_frame_top_left_on_screen(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    let screen_left = unsafe { (&raw const (*position).screen_left).read_unaligned() };
+    let screen_top = unsafe { (&raw const (*position).screen_top).read_unaligned() };
+    let viewport_height = unsafe { (&raw const (*position).viewport_height).read_unaligned() };
+
+    let (scale_x, scale_y) = self.get_viewport_scale(position);
+
+    (screen_left * scale_x, (viewport_height - screen_top) * scale_y)
+  }
+
+  pub fn get_size_on_screen(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    let screen_left = unsafe { (&raw const (*position).screen_left).read_unaligned() };
+    let screen_right = unsafe { (&raw const (*position).screen_right).read_unaligned() };
+    let screen_top = unsafe { (&raw const (*position).screen_top).read_unaligned() };
+    let screen_bottom = unsafe { (&raw const (*position).screen_bottom).read_unaligned() };
+
+    let (scale_x, scale_y) = self.get_viewport_scale(position);
+
+    (
+      (screen_right - screen_left) * scale_x,
+      (screen_top - screen_bottom) * scale_y,
+    )
+  }
+
+  fn get_viewport_scale(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    let viewport_width = unsafe { (&raw const (*position).viewport_width).read_unaligned() };
+    let viewport_height = unsafe { (&raw const (*position).viewport_height).read_unaligned() };
+
+    let (screen_width, screen_height) = self.render.get_viewport_size();
+    let scale_x = screen_width as f32 / viewport_width;
+    let scale_y = screen_height as f32 / viewport_height;
+
+    (scale_x, scale_y)
+  }
+
   fn create_hash(&self, label: &str) -> u32 {
     let buffer = label.encode_utf16().collect::<Vec<_>>();
     unsafe { (self.create_hash_fn)(buffer.as_ptr(), -1) }
   }
 }
 
-pub fn init(scanner: &Scanner) -> Result<Frame> {
-  let (frame_array_ptr, send_frame_ui_message_fn, create_hash_fn, destroy_frame_ui_message_id) = parallel![
-    || find_frame_array_pointer(scanner).context("Could not find frame_array pointer."),
-    || find_send_frame_ui_message_function(scanner).context("Could not find send_frame_ui_message function."),
-    || find_create_hash_function(scanner).context("Could not find create_hash function."),
-    || find_destroy_frame_ui_message_id(scanner).context("Could not find destroy_frame ui message id."),
-  ]?;
+pub fn init(scanner: &Scanner, render: Arc<Render>) -> Result<Frame> {
+  let (frame_array_ptr, send_frame_ui_message_fn, get_child_frame_id_fn, create_hash_fn, destroy_frame_ui_message_id) =
+    parallel![
+      || find_frame_array_pointer(scanner).context("Could not find frame_array pointer."),
+      || find_send_frame_ui_message_function(scanner).context("Could not find send_frame_ui_message function."),
+      || find_get_child_frame_id_function(scanner).context("Could not find get_child_frame_id function."),
+      || find_create_hash_function(scanner).context("Could not find create_hash function."),
+      || find_destroy_frame_ui_message_id(scanner).context("Could not find destroy_frame ui message id."),
+    ]?;
 
   Ok(Frame {
+    render,
+
     frame_array_ptr,
     send_frame_ui_message_fn,
+    get_child_frame_id_fn: unsafe { std::mem::transmute(get_child_frame_id_fn) },
     create_hash_fn: unsafe { std::mem::transmute(create_hash_fn) },
     destroy_frame_ui_message_id,
   })
@@ -90,6 +167,21 @@ fn find_send_frame_ui_message_function(scanner: &Scanner) -> Result<usize> {
   );
 
   Ok(send_frame_ui_message_function)
+}
+
+fn find_get_child_frame_id_function(scanner: &Scanner) -> Result<usize> {
+  let address = scanner.scan_for_assertion(Some(r"P:\Code\Engine\Controls\CtlView.cpp"), Some(r"pageId"))?;
+
+  let pattern = pattern![
+    0xe8, ?, ?, ?, ?, // CALL get_child_frame_id_fn
+    0x83, 0xc4, 0x08, // ADD ESP, 0x8
+  ];
+
+  let address = scanner.scan_from(&pattern, address)?;
+  let get_child_frame_id_fn = scanner.follow_call(address)?;
+  log::debug!("Scanned get_child_frame_id_fn: 0x{:08X}", get_child_frame_id_fn);
+
+  Ok(get_child_frame_id_fn)
 }
 
 fn find_create_hash_function(scanner: &Scanner) -> Result<usize> {

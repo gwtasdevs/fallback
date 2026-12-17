@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use uuid::Uuid;
 
 use crate::{
-  gw::{hook::Hook, models, scan::Scanner},
+  gw::{hook::Hook, models, render::Render, scan::Scanner},
   parallel, pattern,
 };
 
@@ -225,9 +225,9 @@ unsafe extern "cdecl" fn async_decode_string_cache_callback(data_ptr: usize, dec
   }
 }
 
-pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>) -> Result<Ui> {
+pub fn init(scanner: &Scanner, render: Arc<Render>, thread: Arc<crate::gw::thread::Thread>) -> Result<Ui> {
   let (frame, send_ui_message_fn, current_tooltip_ptr, async_decode_string_fn) = parallel![
-    || frame::init(scanner),
+    || frame::init(scanner, render),
     || find_send_ui_message_function(scanner).context("Could not find send_ui_message function."),
     || find_current_tooltip_pointer(scanner).context("Could not find current_tooltip pointer."),
     || find_async_decode_string_function(scanner).context("Could not find async_decode_string function."),

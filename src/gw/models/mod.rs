@@ -8,6 +8,7 @@ pub mod item;
 pub mod map;
 pub mod packet;
 pub mod player;
+pub mod render;
 pub mod skill;
 pub mod ui;
 pub mod ui_message;

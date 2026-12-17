@@ -39,6 +39,7 @@ mod compass;
 pub mod config;
 mod consumables;
 mod info;
+mod overlays;
 mod scripts;
 
 const FA_FONT: &[u8] = include_bytes!(concat!(
