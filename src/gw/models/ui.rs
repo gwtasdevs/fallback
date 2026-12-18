@@ -37,10 +37,12 @@ pub struct FramePosition {
 #[repr(C, packed)]
 pub struct FrameRelation {
   /* +000 */ parent: *const FrameRelation,
-  /* +004 */ _unknown0: [u8; 0xc],
-  /* +010 */ pub frame_hash_id: u32,
-  /* +014 */ siblings: [u32; 0x2],
-  /* +01c */
+  /* +004 */ child_offset_id: usize,
+  /* +008 */ _unknown0: u32,
+  /* +00c */ pub frame_hash_id: u32,
+  /* +010 */ children: [u32; 0x3],
+  /* +01c */ siblings: [u32; 0x3],
+  /* +028 */
 }
 
 bitflags! {
@@ -71,7 +73,7 @@ pub struct Frame {
   /* +0d8 */ pub position: FramePosition,
   /* +11c */ _unknown5: [u8; 0xc],
   /* +128 */ pub relation: FrameRelation,
-  /* +144 */ _unknown6: [u8; 0x48],
+  /* +150 */ _unknown6: [u8; 0x3c],
   /* +18c */ pub state: FrameState,
   /* +190 */ _unknown7: [u8; 0x1c],
   /* +1ac */ tooltip_info: *const TooltipInfo,
@@ -138,7 +140,7 @@ mod tests {
   fn test_struct_sizes() {
     assert_eq!(std::mem::size_of::<TooltipInfo>(), 0x18);
     assert_eq!(std::mem::size_of::<FramePosition>(), 0x44);
-    assert_eq!(std::mem::size_of::<FrameRelation>(), 0x1c);
+    assert_eq!(std::mem::size_of::<FrameRelation>(), 0x28);
     assert_eq!(std::mem::size_of::<Frame>(), 0x1c8);
   }
 }

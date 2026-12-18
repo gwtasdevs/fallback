@@ -21,6 +21,8 @@ use crate::{
   },
 };
 
+pub mod config;
+
 pub struct Info {
   gw: Arc<Gw>,
   hovered_item: Arc<ArcSwap<Option<Item>>>,

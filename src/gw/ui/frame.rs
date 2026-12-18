@@ -111,7 +111,8 @@ impl Frame {
   }
 
   fn create_hash(&self, label: &str) -> u32 {
-    let buffer = label.encode_utf16().collect::<Vec<_>>();
+    let mut buffer = label.encode_utf16().collect::<Vec<_>>();
+    buffer.push(0);
     unsafe { (self.create_hash_fn)(buffer.as_ptr(), -1) }
   }
 }

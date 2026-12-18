@@ -21,6 +21,7 @@ use crate::{
 use models::{marker::Marker, marker_group::MarkerGroup, shape::Shape};
 use watchers::files::watch_files;
 
+pub mod config;
 pub mod models;
 mod watchers;
 

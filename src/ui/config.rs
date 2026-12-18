@@ -1,9 +1,10 @@
-use std::collections::HashSet;
-
 use serde::{Deserialize, Serialize};
 
 use crate::{
-  fb,
+  ui::{
+    compass::config::CompassConfig, consumables::config::ConsumablesConfig, info::config::InfoConfig,
+    overlays::config::OverlaysConfig,
+  },
   utils::{CONFIG_PATH, write_file},
 };
 
@@ -18,96 +19,6 @@ pub struct Config {
 
   /** If true then windows cannot be moved or resized. */
   pub lock_windows: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub struct CompassConfig {
-  pub enabled: bool,
-  pub position: [f32; 2],
-  pub size: f32,
-}
-
-impl Default for CompassConfig {
-  fn default() -> Self {
-    Self {
-      enabled: true,
-      position: [0., 0.],
-      size: 200.,
-    }
-  }
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub struct ConsumablesConfig {
-  pub enabled: bool,
-  pub position: [f32; 2],
-  pub size: [f32; 2],
-  pub collapsed: bool,
-  pub icon_size: f32,
-  pub selected: HashSet<fb::models::ConsumableId>,
-  pub armed: bool,
-}
-
-impl Default for ConsumablesConfig {
-  fn default() -> Self {
-    Self {
-      enabled: true,
-      position: [0., 0.],
-      size: [100., 100.],
-      collapsed: false,
-      icon_size: 32.,
-      selected: HashSet::new(),
-      armed: false,
-    }
-  }
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub struct InfoConfig {
-  pub enabled: bool,
-  pub position: [f32; 2],
-  pub size: [f32; 2],
-  pub collapsed: bool,
-}
-
-impl Default for InfoConfig {
-  fn default() -> Self {
-    Self {
-      enabled: false,
-      position: [0., 0.],
-      size: [100., 100.],
-      collapsed: false,
-    }
-  }
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-pub struct OverlaysConfig {
-  pub enabled: bool,
-  pub skill_cooldown: bool,
-  pub skill_effects_enabled: bool,
-  pub skill_effects_flipped: bool,
-  pub background_color: [f32; 3],
-  pub fill_color: [f32; 3],
-  pub text_color: [f32; 3],
-}
-
-impl Default for OverlaysConfig {
-  fn default() -> Self {
-    Self {
-      enabled: false,
-      skill_cooldown: true,
-      skill_effects_enabled: true,
-      skill_effects_flipped: false,
-      background_color: [1., 1., 1.],
-      fill_color: [0.5, 0.5, 0.75],
-      text_color: [0., 0., 0.],
-    }
-  }
 }
 
 #[derive(Serialize, Deserialize)]

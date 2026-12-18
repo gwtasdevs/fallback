@@ -29,22 +29,21 @@ impl Player {
   }
 
   pub fn get_skill_bar(&self) -> Option<*const models::skill::SkillBar> {
-    if let Some(skill_bars) = read_ptr!(self.thread.get_game_context(), .world.skill_bars) {
-      let player_agent_id = self.agent.get_player_agent_id() as u32;
+    let skill_bars = read_ptr!(self.thread.get_game_context(), .world.skill_bars)?;
+    let player_agent_id = self.agent.get_player_agent_id() as u32;
+    if player_agent_id == 0 {
+      return None;
+    }
 
-      for skill_bar in skill_bars.iter() {
-        if skill_bar.is_null() {
-          continue;
-        }
+    for skill_bar in skill_bars.iter() {
+      if skill_bar.is_null() {
+        continue;
+      }
 
-        let agent_id = unsafe { (&raw const (*skill_bar).agent_id).read_unaligned() };
-        if agent_id == 0 {
-          continue;
-        }
+      let agent_id = unsafe { (&raw const (*skill_bar).agent_id).read_unaligned() };
 
-        if agent_id == player_agent_id {
-          return Some(skill_bar);
-        }
+      if agent_id == player_agent_id {
+        return Some(skill_bar);
       }
     }
 
@@ -116,8 +115,12 @@ impl Player {
     for effect in effects.into_iter().filter(|effect| { effect.skill_id } == skill_id) {
       let time_elapsed = current_timestamp.wrapping_sub(effect.timestamp);
       let duration = (effect.duration * 1000.) as u32;
-      let remaining = duration.wrapping_sub(time_elapsed);
-      durations.push((remaining, duration));
+      if duration >= time_elapsed {
+        let remaining = duration.wrapping_sub(time_elapsed);
+        durations.push((remaining, duration));
+      } else if duration == 0 {
+        durations.push((0, 0));
+      }
     }
 
     durations.sort_by_key(|(remaining, _)| *remaining);

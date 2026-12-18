@@ -40,10 +40,17 @@ pub struct SkillBar {
   /* +000 */ pub agent_id: u32,
   /* +004 */ pub skills: [SkillBarSkill; 8],
   /* +0a4 */ pub disabled: u32,
-  /* +0a8 */ _unknown0: [u8; 0x8],
-  /* +0b0 */ pub casting: u32,
-  /* +0b4 */ _unknown1: [u8; 0x8],
+  /* +0a8 */ pub casting: Array<SkillBarCast>,
+  /* +0b8 */ _unknown0: u32,
   /* +0bc */
+}
+
+#[repr(C, packed)]
+pub struct SkillBarCast {
+  /* +000 */ _unknown0: u32,
+  /* +004 */ skill_id: SkillId,
+  /* +008 */ _unknown1: u32,
+  /* +00c */
 }
 
 #[repr(C, packed)]

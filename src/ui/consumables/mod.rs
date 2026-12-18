@@ -25,6 +25,7 @@ use crate::{
   ui::{Module, common::render, config::Config},
 };
 
+pub mod config;
 pub mod textures;
 
 const DELAY: Duration = Duration::from_millis(5000);

@@ -11,8 +11,10 @@ use crate::{
     models::{skill::SkillType, ui::FrameState},
   },
   read_ptr,
-  ui::{Module, common::render, config::OverlaysConfig},
+  ui::{Module, common::render},
 };
+
+pub mod config;
 
 #[derive(Default)]
 struct SkillFrameInfo {
@@ -53,6 +55,10 @@ impl Module for Overlay {
     _textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
     config: &mut super::config::Config,
   ) -> bool {
+    if !config.overlays.enabled {
+      return false;
+    }
+
     if let Some(skillbar) = self.gw.player.get_skill_bar() {
       if config.overlays.skill_cooldown {}
 
@@ -62,7 +68,8 @@ impl Module for Overlay {
         }
 
         let gap = 2.;
-        let size = 12.;
+        let offset = 10.;
+        let size = 18.;
 
         let skills = unsafe { (&raw const (*skillbar).skills).read_unaligned() };
         for (i, skill) in skills.into_iter().enumerate() {
@@ -74,59 +81,61 @@ impl Module for Overlay {
             continue;
           }
 
-          if let Some(skill_frame) = self.skill_frames[i].as_ref() {
-            match (i, &self.skill_frames_layout, config.overlays.skill_effects_flipped) {
-              (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
-                // overlay sits below the skillbar
-                let left = skill_frame.left;
-                let right = left + skill_frame.width;
-                let mut top = skill_frame.top + skill_frame.height + gap;
-                let mut bottom = top + size;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  let progress = remaining as f32 / duration as f32;
-                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
-                  top += size + gap;
-                  bottom += size + gap;
-                }
+          let Some(skill_frame) = self.skill_frames[i].as_ref() else {
+            continue;
+          };
+
+          match (i, &self.skill_frames_layout, config.overlays.skill_effects_flipped) {
+            (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
+              // overlay sits below the skillbar
+              let left = skill_frame.left;
+              let right = left + skill_frame.width;
+              let mut top = skill_frame.top + skill_frame.height + offset;
+              let mut bottom = top + size;
+              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
+                top += size + gap;
+                bottom += size + gap;
               }
-              (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
-                // overlay sits above the skillbar
-                let left = skill_frame.left;
-                let right = left + skill_frame.width;
-                let mut bottom = skill_frame.top - gap;
-                let mut top = bottom - size;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  let progress = remaining as f32 / duration as f32;
-                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
-                  top -= size + gap;
-                  bottom -= size + gap;
-                }
+            }
+            (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
+              // overlay sits above the skillbar
+              let left = skill_frame.left;
+              let right = left + skill_frame.width;
+              let mut bottom = skill_frame.top - offset;
+              let mut top = bottom - size;
+              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
+                top -= size + gap;
+                bottom -= size + gap;
               }
-              (_, SkillFrameLayout::SingleColumn, false) | (4.., SkillFrameLayout::DoubleColumn, _) => {
-                // overlay sits right of the skillbar
-                let mut left = skill_frame.left + skill_frame.width + gap;
-                let mut right = left + size;
-                let top = skill_frame.top;
-                let bottom = top + skill_frame.height;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  let progress = remaining as f32 / duration as f32;
-                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
-                  left += size + gap;
-                  right += size + gap;
-                }
+            }
+            (_, SkillFrameLayout::SingleColumn, false)
+            | (1, SkillFrameLayout::DoubleColumn, _)
+            | (3, SkillFrameLayout::DoubleColumn, _)
+            | (5, SkillFrameLayout::DoubleColumn, _)
+            | (7, SkillFrameLayout::DoubleColumn, _) => {
+              // overlay sits right of the skillbar
+              let mut left = skill_frame.left + skill_frame.width + offset;
+              let mut right = left + size;
+              let top = skill_frame.top;
+              let bottom = top + skill_frame.height;
+              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
+                left += size + gap;
+                right += size + gap;
               }
-              (_, SkillFrameLayout::SingleColumn, true) | (..4, SkillFrameLayout::DoubleColumn, _) => {
-                // overlay sits left of the skillbar
-                let mut right = skill_frame.left - gap;
-                let mut left = right - size;
-                let top = skill_frame.top;
-                let bottom = top + skill_frame.height;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  let progress = remaining as f32 / duration as f32;
-                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
-                  left -= size + gap;
-                  right -= size + gap;
-                }
+            }
+            (_, SkillFrameLayout::SingleColumn, true) | (_, SkillFrameLayout::DoubleColumn, _) => {
+              // overlay sits left of the skillbar
+              let mut right = skill_frame.left - offset;
+              let mut left = right - size;
+              let top = skill_frame.top;
+              let bottom = top + skill_frame.height;
+              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
+                left -= size + gap;
+                right -= size + gap;
               }
             }
           }
@@ -178,39 +187,46 @@ impl Module for Overlay {
 impl Overlay {
   fn draw(
     ui: &hudhook::imgui::Ui,
-    config: &OverlaysConfig,
-    left: f32,
-    right: f32,
-    top: f32,
-    bottom: f32,
-    progress: f32,
+    config: &config::OverlaysConfig,
+    [left, top]: [f32; 2],
+    [right, bottom]: [f32; 2],
+    remaining: u32,
+    duration: u32,
   ) {
+    let progress = if duration == 0 {
+      1. // skill has infinite duration
+    } else {
+      remaining as f32 / duration as f32
+    };
     let draw_list = ui.get_background_draw_list();
-    draw_list
-      .add_rect([top, left], [bottom, right], config.background_color)
-      .build();
 
-    let width = right - left;
-    let height = bottom - top;
+    let width = (right - left).abs();
+    let height = (bottom - top).abs();
     if width > height {
-      let fill_right = progress * width;
+      let fill_right = left + progress * width;
       draw_list
-        .add_rect([top, left], [bottom, fill_right], config.fill_color)
+        .add_rect([left, top], [fill_right, bottom], config.fill_color)
         .filled(true)
         .build();
     } else {
-      let fill_top = progress * height;
+      let fill_top = bottom - progress * height;
       draw_list
-        .add_rect([fill_top, left], [bottom, right], config.fill_color)
+        .add_rect([left, fill_top], [right, bottom], config.fill_color)
         .filled(true)
         .build();
     }
 
-    let text = format!("{progress:.0}");
-    let [text_width, text_height] = ui.calc_text_size(&text);
-    let x = (right + left - text_width) / 2.;
-    let y = (bottom + top - text_height) / 2.;
-    draw_list.add_text([x, y], config.text_color, &text);
+    if duration > 0 && remaining < 100_000 {
+      let text = if remaining > 1000 {
+        format!("{:.0}", remaining as f32 / 1000.)
+      } else {
+        format!("{:.1}", remaining as f32 / 1000.)
+      };
+      let [text_width, text_height] = ui.calc_text_size(&text);
+      let x = (right + left - text_width) / 2.;
+      let y = (bottom + top - text_height) / 2.;
+      draw_list.add_text([x, y], config.text_color, &text);
+    }
   }
 
   fn update_skillbar_position(&mut self) {
@@ -266,13 +282,6 @@ impl Overlay {
 pub fn init(gw: Arc<Gw>) -> Result<Overlay> {
   let skill_frames_dirty = Arc::new(AtomicBool::new(true));
 
-  // let skill_frames_dirty_ref = skill_frames_dirty.clone();
-  // let destroy_frame_hook_id =
-  //   gw.ui
-  //     .register_send_ui_message_hook::<()>(gw.ui.frame.destroy_frame_ui_message_id, move |_| {
-  //       // get frame
-  //     });
-
   let skill_frames_dirty_ref = skill_frames_dirty.clone();
   let hook_id = gw.ui.register_send_ui_message_hooks::<()>(
     vec![
@@ -289,7 +298,6 @@ pub fn init(gw: Arc<Gw>) -> Result<Overlay> {
   Ok(Overlay {
     gw: gw.clone(),
     _cleanup: Some(Box::new(move || {
-      // gw.ui.deregister_send_ui_message_hook(&destroy_frame_hook_id);
       gw.ui.deregister_send_ui_message_hook(&hook_id);
     })),
 
