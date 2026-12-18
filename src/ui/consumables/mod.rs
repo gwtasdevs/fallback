@@ -477,10 +477,12 @@ impl Module for Consumables {
       }
     }
 
-    match self.gw.map.get_instance_type() {
-      InstanceType::Explorable => self.upkeep_explorable_consumables(config),
-      InstanceType::Outpost => self.upkeep_outpost_consumables(config),
-      _ => {}
+    if config.consumables.armed {
+      match self.gw.map.get_instance_type() {
+        InstanceType::Explorable => self.upkeep_explorable_consumables(config),
+        InstanceType::Outpost => self.upkeep_outpost_consumables(config),
+        _ => {}
+      }
     }
 
     config_changed
