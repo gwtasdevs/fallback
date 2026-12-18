@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/gwtasdevs/fallback/compare/fallback-v0.5.0...fallback-v0.5.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ui/consumables:** do not pop cons when unarmed ([#62](https://github.com/gwtasdevs/fallback/issues/62)) ([52d8b81](https://github.com/gwtasdevs/fallback/commit/52d8b81ec862b434111a6df155e9f97a598b9252))
+
 ## [0.5.0](https://github.com/gwtasdevs/fallback/compare/fallback-v0.4.1...fallback-v0.5.0) (2026-12-13)
 
 
