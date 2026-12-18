@@ -1,38 +1,218 @@
-use std::sync::Arc;
+use std::sync::{
+  Arc,
+  atomic::{AtomicBool, Ordering},
+};
 
 use anyhow::Result;
 
-use crate::{gw::Gw, ui::Module};
+use crate::{
+  gw::{
+    Gw,
+    models::{skill::SkillType, ui::FrameState},
+  },
+  read_ptr,
+  ui::{Module, common::render, config::OverlaysConfig},
+};
+
+#[derive(Default)]
+struct SkillFrameInfo {
+  top: f32,
+  left: f32,
+  width: f32,
+  height: f32,
+}
+
+enum SkillFrameLayout {
+  SingleRow,
+  SingleColumn,
+  DoubleRow,
+  DoubleColumn,
+}
 
 pub struct Overlay {
   gw: Arc<Gw>,
+  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
+
+  skill_frames: [Option<SkillFrameInfo>; 8],
+  skill_frames_dirty: Arc<AtomicBool>,
+  skill_frames_layout: SkillFrameLayout,
+}
+
+impl Drop for Overlay {
+  fn drop(&mut self) {
+    if let Some(cleanup) = self._cleanup.take() {
+      cleanup();
+    }
+  }
 }
 
 impl Module for Overlay {
   fn render(
     &mut self,
     ui: &hudhook::imgui::Ui,
-    textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
+    _textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
     config: &mut super::config::Config,
   ) -> bool {
-    todo!()
+    if let Some(skillbar) = self.gw.player.get_skill_bar() {
+      if config.overlays.skill_cooldown {}
+
+      if config.overlays.skill_effects_enabled {
+        if self.skill_frames_dirty.load(Ordering::Relaxed) {
+          self.update_skillbar_position();
+        }
+
+        let gap = 2.;
+        let size = 12.;
+
+        let skills = unsafe { (&raw const (*skillbar).skills).read_unaligned() };
+        for (i, skill) in skills.into_iter().enumerate() {
+          let skill_data = self.gw.player.get_skill_data(skill.skill_id);
+          let Some(skill_type) = read_ptr!(skill_data, .skill_type) else {
+            continue;
+          };
+          if skill_type == SkillType::Hex {
+            continue;
+          }
+
+          if let Some(skill_frame) = self.skill_frames[i].as_ref() {
+            match (i, &self.skill_frames_layout, config.overlays.skill_effects_flipped) {
+              (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
+                // overlay sits below the skillbar
+                let left = skill_frame.left;
+                let right = left + skill_frame.width;
+                let mut top = skill_frame.top + skill_frame.height + gap;
+                let mut bottom = top + size;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  let progress = remaining as f32 / duration as f32;
+                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
+                  top += size + gap;
+                  bottom += size + gap;
+                }
+              }
+              (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
+                // overlay sits above the skillbar
+                let left = skill_frame.left;
+                let right = left + skill_frame.width;
+                let mut bottom = skill_frame.top - gap;
+                let mut top = bottom - size;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  let progress = remaining as f32 / duration as f32;
+                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
+                  top -= size + gap;
+                  bottom -= size + gap;
+                }
+              }
+              (_, SkillFrameLayout::SingleColumn, false) | (4.., SkillFrameLayout::DoubleColumn, _) => {
+                // overlay sits right of the skillbar
+                let mut left = skill_frame.left + skill_frame.width + gap;
+                let mut right = left + size;
+                let top = skill_frame.top;
+                let bottom = top + skill_frame.height;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  let progress = remaining as f32 / duration as f32;
+                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
+                  left += size + gap;
+                  right += size + gap;
+                }
+              }
+              (_, SkillFrameLayout::SingleColumn, true) | (..4, SkillFrameLayout::DoubleColumn, _) => {
+                // overlay sits left of the skillbar
+                let mut right = skill_frame.left - gap;
+                let mut left = right - size;
+                let top = skill_frame.top;
+                let bottom = top + skill_frame.height;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  let progress = remaining as f32 / duration as f32;
+                  Self::draw(ui, &config.overlays, left, right, top, bottom, progress);
+                  left -= size + gap;
+                  right -= size + gap;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    false
   }
 
   fn render_settings(
     &mut self,
     ui: &hudhook::imgui::Ui,
-    textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
+    _textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
     config: &mut super::config::Config,
   ) -> bool {
-    todo!()
+    let mut config_changed = false;
+
+    config_changed |= render::settings(ui, "Overlays", &mut config.overlays.enabled, || {
+      if ui.checkbox("Skill cooldown", &mut config.overlays.skill_cooldown) {
+        config_changed = true;
+      }
+
+      if ui.checkbox("Skill effects", &mut config.overlays.skill_effects_enabled) {
+        config_changed = true;
+      }
+
+      if ui.checkbox(
+        "Flip skill effects position",
+        &mut config.overlays.skill_effects_flipped,
+      ) {
+        config_changed = true;
+      }
+      if ui.is_item_hovered() {
+        ui.tooltip_text(
+          "Only applies when the skillbar is a single row or column. When true, skill effects will appear above the skillbar if it is a row, or to the left if it is a column.",
+        );
+      }
+    });
+
+    config_changed
   }
 
-  fn process_api_messages(&mut self, config: &mut super::config::Config, messages: &[crate::fb::ApiMessage]) -> bool {
-    todo!()
+  fn process_api_messages(&mut self, _config: &mut super::config::Config, _messages: &[crate::fb::ApiMessage]) -> bool {
+    false
   }
 }
 
 impl Overlay {
+  fn draw(
+    ui: &hudhook::imgui::Ui,
+    config: &OverlaysConfig,
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+    progress: f32,
+  ) {
+    let draw_list = ui.get_background_draw_list();
+    draw_list
+      .add_rect([top, left], [bottom, right], config.background_color)
+      .build();
+
+    let width = right - left;
+    let height = bottom - top;
+    if width > height {
+      let fill_right = progress * width;
+      draw_list
+        .add_rect([top, left], [bottom, fill_right], config.fill_color)
+        .filled(true)
+        .build();
+    } else {
+      let fill_top = progress * height;
+      draw_list
+        .add_rect([fill_top, left], [bottom, right], config.fill_color)
+        .filled(true)
+        .build();
+    }
+
+    let text = format!("{progress:.0}");
+    let [text_width, text_height] = ui.calc_text_size(&text);
+    let x = (right + left - text_width) / 2.;
+    let y = (bottom + top - text_height) / 2.;
+    draw_list.add_text([x, y], config.text_color, &text);
+  }
+
   fn update_skillbar_position(&mut self) {
     let frame = self.gw.ui.frame.get_frame_by_label("Skillbar");
     let frame = if frame.is_null() {
@@ -45,19 +225,76 @@ impl Overlay {
       return;
     }
 
-    for i in 0..8 {
+    let frame_state = unsafe { (&raw const (*frame).state).read_unaligned() };
+    if frame_state.contains(FrameState::IsHidden) || !frame_state.contains(FrameState::IsCreated) {
+      return;
+    }
+
+    self.skill_frames = std::array::from_fn(|i| {
       let skill_frame = self.gw.ui.frame.get_child_frame(frame, i);
       if skill_frame.is_null() {
-        return;
+        return None;
       }
 
       let position = unsafe { (&raw const (*skill_frame).position) };
-      let (x, y) = self.gw.ui.frame.get_frame_top_left_on_screen(position);
+      let (left, top) = self.gw.ui.frame.get_frame_top_left_on_screen(position);
       let (width, height) = self.gw.ui.frame.get_size_on_screen(position);
+      Some(SkillFrameInfo {
+        top,
+        left,
+        width,
+        height,
+      })
+    });
+    if let (Some(first), Some(last)) = (self.skill_frames[0].as_ref(), self.skill_frames[7].as_ref()) {
+      if first.top == last.top {
+        self.skill_frames_layout = SkillFrameLayout::SingleRow;
+      } else if first.left == last.left {
+        self.skill_frames_layout = SkillFrameLayout::SingleColumn;
+      } else if let Some(fourth) = self.skill_frames[3].as_ref() {
+        self.skill_frames_layout = if first.top == fourth.top {
+          SkillFrameLayout::DoubleRow
+        } else {
+          SkillFrameLayout::DoubleColumn
+        };
+      }
     }
+    self.skill_frames_dirty.store(false, Ordering::Relaxed);
   }
 }
 
 pub fn init(gw: Arc<Gw>) -> Result<Overlay> {
-  Ok(Overlay { gw })
+  let skill_frames_dirty = Arc::new(AtomicBool::new(true));
+
+  // let skill_frames_dirty_ref = skill_frames_dirty.clone();
+  // let destroy_frame_hook_id =
+  //   gw.ui
+  //     .register_send_ui_message_hook::<()>(gw.ui.frame.destroy_frame_ui_message_id, move |_| {
+  //       // get frame
+  //     });
+
+  let skill_frames_dirty_ref = skill_frames_dirty.clone();
+  let hook_id = gw.ui.register_send_ui_message_hooks::<()>(
+    vec![
+      gw.ui.frame.destroy_frame_ui_message_id,
+      gw.ui.frame.frame_message_0x13_ui_message_id,
+      gw.ui.frame.render_frame_message_0x33_ui_message_id,
+      gw.ui.frame.set_layout_ui_message_id,
+    ],
+    move |_| {
+      skill_frames_dirty_ref.store(true, Ordering::Relaxed);
+    },
+  );
+
+  Ok(Overlay {
+    gw: gw.clone(),
+    _cleanup: Some(Box::new(move || {
+      // gw.ui.deregister_send_ui_message_hook(&destroy_frame_hook_id);
+      gw.ui.deregister_send_ui_message_hook(&hook_id);
+    })),
+
+    skill_frames: [const { None }; 8],
+    skill_frames_dirty,
+    skill_frames_layout: SkillFrameLayout::SingleRow,
+  })
 }

@@ -106,16 +106,15 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
   let available_dialogs = Arc::new(Mutex::new(vec![]));
 
   let available_dialogs_ref = available_dialogs.clone();
-  let dialog_body_ui_message_hook_id =
-    ui.register_send_ui_message_hook::<_, ()>(dialog_body_ui_message_id, move |_| {
-      if let Ok(mut available_dialogs) = available_dialogs_ref.lock() {
-        available_dialogs.clear();
-      }
-    });
+  let dialog_body_ui_message_hook_id = ui.register_send_ui_message_hook::<()>(dialog_body_ui_message_id, move |_| {
+    if let Ok(mut available_dialogs) = available_dialogs_ref.lock() {
+      available_dialogs.clear();
+    }
+  });
 
   let available_dialogs_ref = available_dialogs.clone();
   let dialog_button_ui_message_hook_id =
-    ui.register_send_ui_message_hook::<_, DialogButtonUiMessage>(dialog_button_ui_message_id, move |message| {
+    ui.register_send_ui_message_hook::<DialogButtonUiMessage>(dialog_button_ui_message_id, move |message| {
       if !message.is_null() {
         let dialog_id = unsafe { (&raw const (*message).dialog_id).read_unaligned() };
         if let Ok(mut available_dialogs) = available_dialogs_ref.lock() {

@@ -46,10 +46,30 @@ impl Ui {
     });
   }
 
-  pub fn register_send_ui_message_hook<F, T>(&self, id: usize, func: F) -> Uuid
-  where
-    F: Fn(*const T) + Send + Sync + 'static,
-  {
+  pub fn register_send_ui_message_hooks<T: 'static>(
+    &self,
+    ids: Vec<usize>,
+    func: impl Fn(*const T) + Send + Sync + 'static,
+  ) -> Uuid {
+    self.send_ui_message_hook.register_hook(move |reg| {
+      let esp = reg.esp as *const usize;
+      let message_id = unsafe { esp.add(1).read_unaligned() };
+      if !ids.contains(&message_id) {
+        return;
+      }
+
+      if std::any::TypeId::of::<T>() == std::any::TypeId::of::<()>() {
+        func(std::ptr::null());
+      } else {
+        let w_param = unsafe { esp.add(2).read_unaligned() } as *const T;
+        // let l_param = unsafe { esp.add(3).read_unaligned() };
+
+        func(w_param);
+      }
+    })
+  }
+
+  pub fn register_send_ui_message_hook<T>(&self, id: usize, func: impl Fn(*const T) + Send + Sync + 'static) -> Uuid {
     self.send_ui_message_hook.register_hook(move |reg| {
       let esp = reg.esp as *const usize;
       let message_id = unsafe { esp.add(1).read_unaligned() };

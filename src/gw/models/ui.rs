@@ -1,3 +1,5 @@
+use bitflags::bitflags;
+
 use crate::gw::models::{Array, skill::SkillId};
 
 #[repr(C, packed)]
@@ -41,6 +43,17 @@ pub struct FrameRelation {
   /* +01c */
 }
 
+bitflags! {
+  #[repr(transparent)]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+  pub struct FrameState: u32 {
+    const IsCreated        = 1 << 0x02;
+    const IsBeingDestroyed = 1 << 0x03;
+    const IsDisabled       = 1 << 0x04;
+    const IsHidden         = 1 << 0x09;
+  }
+}
+
 #[repr(C, packed)]
 pub struct Frame {
   /* +000 */ _unknown0: [u8; 0x8],
@@ -59,7 +72,7 @@ pub struct Frame {
   /* +11c */ _unknown5: [u8; 0xc],
   /* +128 */ pub relation: FrameRelation,
   /* +144 */ _unknown6: [u8; 0x48],
-  /* +18c */ state: u32,
+  /* +18c */ pub state: FrameState,
   /* +190 */ _unknown7: [u8; 0x1c],
   /* +1ac */ tooltip_info: *const TooltipInfo,
   /* +1b0 */ _unknown8: [u8; 0x18],

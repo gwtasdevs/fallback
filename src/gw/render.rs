@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use windows::Win32::{
   Foundation::{FALSE, HWND, LPARAM, RECT, TRUE},
   System::Threading::GetCurrentProcessId,
@@ -16,9 +16,8 @@ use crate::{
 static RENDER_CONTEXT_PTR: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Render {
-  end_scene_fn: usize,
-  reset_fn: usize,
-
+  // end_scene_fn: usize,
+  // reset_fn: usize,
   gw_window_handle: usize,
 }
 
@@ -35,33 +34,36 @@ impl Render {
 
   fn get_window_area(&self) -> RECT {
     let mut rect = RECT::default();
-    unsafe { GetClientRect(HWND(self.gw_window_handle as *mut _), &mut rect) };
+    let _ = unsafe { GetClientRect(HWND(self.gw_window_handle as *mut _), &mut rect) };
 
     rect
   }
 }
 
-unsafe extern "cdecl" fn on_end_scene(ctx: *const DxContext, _unknown: usize) -> bool {
-  RENDER_CONTEXT_PTR.store(ctx as usize, Ordering::Relaxed);
-  false
-}
+// unsafe extern "cdecl" fn on_end_scene(ctx: *const DxContext, _unknown: usize) -> bool {
+//   RENDER_CONTEXT_PTR.store(ctx as usize, Ordering::Relaxed);
+//   false
+// }
 
-unsafe extern "cdecl" fn on_reset(ctx: *const DxContext) -> bool {
-  RENDER_CONTEXT_PTR.store(ctx as usize, Ordering::Relaxed);
-  false
-}
+// unsafe extern "cdecl" fn on_reset(ctx: *const DxContext) -> bool {
+//   RENDER_CONTEXT_PTR.store(ctx as usize, Ordering::Relaxed);
+//   false
+// }
 
-pub fn init(scanner: &Scanner) -> Result<Render> {
-  let ((reset_fn, end_scene_fn), gw_window_handle) = parallel![
-    || find_render_functions(scanner).context("Could not find reset or end_scene function."),
-    || find_window_handle()
+pub fn init(_scanner: &Scanner) -> Result<Render> {
+  let
+    // (reset_fn, end_scene_fn),
+    gw_window_handle
+   = parallel![
+    // || find_render_functions(scanner).context("Could not find reset or end_scene function."),
+    find_window_handle
   ]?;
 
   // TODO: add hooks
 
   Ok(Render {
-    end_scene_fn,
-    reset_fn,
+    // end_scene_fn,
+    // reset_fn,
     gw_window_handle: gw_window_handle.0 as usize,
   })
 }
@@ -97,6 +99,7 @@ fn find_window_handle() -> Result<HWND> {
   Ok(window)
 }
 
+#[expect(unused)]
 fn find_render_functions(scanner: &Scanner) -> Result<(usize, usize)> {
   let address = scanner.scan_for_assertion(
     Some(r"P:\Code\Engine\Gr\Dx9\Dx9Ddi.cpp"),

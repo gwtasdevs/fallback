@@ -13,6 +13,7 @@ pub struct Config {
   pub compass: CompassConfig,
   pub consumables: ConsumablesConfig,
   pub info: InfoConfig,
+  pub overlays: OverlaysConfig,
   pub window: WindowConfig,
 
   /** If true then windows cannot be moved or resized. */
@@ -79,6 +80,32 @@ impl Default for InfoConfig {
       position: [0., 0.],
       size: [100., 100.],
       collapsed: false,
+    }
+  }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlaysConfig {
+  pub enabled: bool,
+  pub skill_cooldown: bool,
+  pub skill_effects_enabled: bool,
+  pub skill_effects_flipped: bool,
+  pub background_color: [f32; 3],
+  pub fill_color: [f32; 3],
+  pub text_color: [f32; 3],
+}
+
+impl Default for OverlaysConfig {
+  fn default() -> Self {
+    Self {
+      enabled: false,
+      skill_cooldown: true,
+      skill_effects_enabled: true,
+      skill_effects_flipped: false,
+      background_color: [1., 1., 1.],
+      fill_color: [0.5, 0.5, 0.75],
+      text_color: [0., 0., 0.],
     }
   }
 }

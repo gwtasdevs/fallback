@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 
 use crate::{
   gw::{models::Array, render::Render, scan::Scanner},
-  parallel, pattern, read_ptr,
+  parallel, pattern,
 };
 
 pub struct Frame {
@@ -13,9 +13,12 @@ pub struct Frame {
   frame_array_ptr: usize,
   #[expect(unused)]
   send_frame_ui_message_fn: usize,
-  get_child_frame_id_fn: unsafe extern "cdecl" fn(parent_frame_id: u32, ofsset: u32) -> u32,
+  get_child_frame_id_fn: unsafe extern "cdecl" fn(parent_frame_id: u32, offset: usize) -> u32,
   create_hash_fn: unsafe extern "cdecl" fn(value: *const u16, seed: i32) -> u32,
   pub destroy_frame_ui_message_id: usize,
+  pub frame_message_0x13_ui_message_id: usize,
+  pub render_frame_message_0x33_ui_message_id: usize,
+  pub set_layout_ui_message_id: usize,
 }
 
 impl Frame {
@@ -56,7 +59,7 @@ impl Frame {
   pub fn get_child_frame(
     &self,
     parent: *const super::models::ui::Frame,
-    offset: u32,
+    offset: usize,
   ) -> *const super::models::ui::Frame {
     if parent.is_null() {
       return std::ptr::null();
@@ -114,14 +117,26 @@ impl Frame {
 }
 
 pub fn init(scanner: &Scanner, render: Arc<Render>) -> Result<Frame> {
-  let (frame_array_ptr, send_frame_ui_message_fn, get_child_frame_id_fn, create_hash_fn, destroy_frame_ui_message_id) =
-    parallel![
-      || find_frame_array_pointer(scanner).context("Could not find frame_array pointer."),
-      || find_send_frame_ui_message_function(scanner).context("Could not find send_frame_ui_message function."),
-      || find_get_child_frame_id_function(scanner).context("Could not find get_child_frame_id function."),
-      || find_create_hash_function(scanner).context("Could not find create_hash function."),
-      || find_destroy_frame_ui_message_id(scanner).context("Could not find destroy_frame ui message id."),
-    ]?;
+  let (
+    frame_array_ptr,
+    send_frame_ui_message_fn,
+    get_child_frame_id_fn,
+    create_hash_fn,
+    destroy_frame_ui_message_id,
+    frame_message_0x13_ui_message_id,
+    render_frame_message_0x33_ui_message_id,
+    set_layout_ui_message_id,
+  ) = parallel![
+    || find_frame_array_pointer(scanner).context("Could not find frame_array pointer."),
+    || find_send_frame_ui_message_function(scanner).context("Could not find send_frame_ui_message function."),
+    || find_get_child_frame_id_function(scanner).context("Could not find get_child_frame_id function."),
+    || find_create_hash_function(scanner).context("Could not find create_hash function."),
+    || find_destroy_frame_ui_message_id(scanner).context("Could not find destroy_frame ui message id."),
+    || find_frame_message_0x13_ui_message_id(scanner).context("Could not find frame_message_0x13 ui message id."),
+    || find_render_frame_message_0x33_ui_message_id(scanner)
+      .context("Could not find frame_message_0x13 ui message id."),
+    || find_set_layout_ui_message_id(scanner).context("Could not find set_layout ui message id."),
+  ]?;
 
   Ok(Frame {
     render,
@@ -131,6 +146,9 @@ pub fn init(scanner: &Scanner, render: Arc<Render>) -> Result<Frame> {
     get_child_frame_id_fn: unsafe { std::mem::transmute(get_child_frame_id_fn) },
     create_hash_fn: unsafe { std::mem::transmute(create_hash_fn) },
     destroy_frame_ui_message_id,
+    frame_message_0x13_ui_message_id,
+    render_frame_message_0x33_ui_message_id,
+    set_layout_ui_message_id,
   })
 }
 
@@ -206,4 +224,16 @@ fn find_create_hash_function(scanner: &Scanner) -> Result<usize> {
 
 fn find_destroy_frame_ui_message_id(_scanner: &Scanner) -> Result<usize> {
   Ok(0xb)
+}
+
+fn find_frame_message_0x13_ui_message_id(_scanner: &Scanner) -> Result<usize> {
+  Ok(0x13)
+}
+
+fn find_render_frame_message_0x33_ui_message_id(_scanner: &Scanner) -> Result<usize> {
+  Ok(0x33)
+}
+
+fn find_set_layout_ui_message_id(_scanner: &Scanner) -> Result<usize> {
+  Ok(0x37)
 }

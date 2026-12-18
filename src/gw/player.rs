@@ -16,6 +16,7 @@ pub struct Player {
   thread: Arc<crate::gw::thread::Thread>,
 
   skill_timer_ptr: usize,
+  skill_data_table_ptr: usize,
   use_skill_fn: unsafe extern "cdecl" fn(agent_id: u32, slot: u32, target_agent_id: u32, call_target: u32) -> (),
   move_to_fn: unsafe extern "cdecl" fn(pos: *const models::Position) -> (),
   set_title_fn: unsafe extern "cdecl" fn(title_id: u32) -> (),
@@ -82,6 +83,10 @@ impl Player {
     None
   }
 
+  pub fn get_skill_data(&self, skill_id: models::skill::SkillId) -> *const models::skill::Skill {
+    unsafe { (self.skill_data_table_ptr as *const models::skill::Skill).add(skill_id as usize) }
+  }
+
   pub fn has_effect(&self, skill_id: models::skill::SkillId) -> bool {
     if let Some(effects) = self.get_effects() {
       for effect in effects.into_iter() {
@@ -94,25 +99,37 @@ impl Player {
     false
   }
 
-  pub fn get_effect_remaining_duration(&self, skill_id: models::skill::SkillId) -> u32 {
-    if let Some(effects) = self.get_effects() {
-      for effect in effects.into_iter() {
-        if { effect.skill_id } == skill_id {
-          let tick_count = unsafe { GetTickCount() };
-          let skill_timer = unsafe { (self.skill_timer_ptr as *const u32).read_unaligned() };
-          let time_elapsed = tick_count.wrapping_add(skill_timer).wrapping_sub(effect.timestamp);
-          let duration = (effect.duration * 1000.) as u32;
-          let result = if duration > time_elapsed {
-            duration.wrapping_sub(time_elapsed)
-          } else {
-            u32::MAX
-          };
-          return result;
-        }
-      }
+  /**
+   * Returns a list of tuples (time remaining in ms, total duration in ms).
+   * Sorted in ascending order by the time remaining.
+   */
+  pub fn get_effect_durations(&self, skill_id: models::skill::SkillId) -> Vec<(u32, u32)> {
+    let Some(effects) = self.get_effects() else {
+      return vec![];
+    };
+
+    let mut durations = vec![];
+    let tick_count = unsafe { GetTickCount() };
+    let skill_timer = unsafe { (self.skill_timer_ptr as *const u32).read_unaligned() };
+    let current_timestamp = tick_count.wrapping_add(skill_timer);
+
+    for effect in effects.into_iter().filter(|effect| { effect.skill_id } == skill_id) {
+      let time_elapsed = current_timestamp.wrapping_sub(effect.timestamp);
+      let duration = (effect.duration * 1000.) as u32;
+      let remaining = duration.wrapping_sub(time_elapsed);
+      durations.push((remaining, duration));
     }
 
-    0
+    durations.sort_by_key(|(remaining, _)| *remaining);
+
+    durations
+  }
+
+  pub fn get_effect_remaining_duration(&self, skill_id: models::skill::SkillId) -> u32 {
+    self
+      .get_effect_durations(skill_id)
+      .last()
+      .map_or(0, |(remaining, _)| *remaining)
   }
 
   pub fn get_buffs(&self) -> Option<Array<models::skill::Buff>> {
@@ -230,11 +247,12 @@ pub fn init(
   agent: Arc<crate::gw::agent::Agent>,
   thread: Arc<crate::gw::thread::Thread>,
 ) -> Result<Player> {
-  let (skill_timer_ptr, use_skill_fn, move_to_fn, (set_title_fn, remove_title_fn)) = parallel![
+  let (skill_timer_ptr, use_skill_fn, move_to_fn, (set_title_fn, remove_title_fn), skill_data_table_ptr) = parallel![
     || find_skill_timer_pointer(scanner).context("Could not find skill_timer pointer"),
     || find_use_skill_function(scanner).context("Could not find use_skill function."),
     || find_move_to_function(scanner).context("Could not find move_to function."),
     || find_title_functions(scanner).context("Could not find set_title and remove_title functions."),
+    || find_skill_data_table_pointer(scanner).context("Could not find skill_data_table pointer."),
   ]?;
 
   Ok(Player {
@@ -242,6 +260,7 @@ pub fn init(
     thread,
 
     skill_timer_ptr,
+    skill_data_table_ptr,
     use_skill_fn: unsafe { std::mem::transmute(use_skill_fn) },
     move_to_fn: unsafe { std::mem::transmute(move_to_fn) },
     set_title_fn: unsafe { std::mem::transmute(set_title_fn) },
@@ -360,9 +379,48 @@ fn find_title_functions(scanner: &Scanner) -> Result<(usize, usize)> {
       let address = scanner.scan_from(&pattern, address)?;
 
       let set_title_fn = scanner.follow_call(address)?;
+      log::debug!("Scanned set_title_fn: 0x{:08X}", set_title_fn);
+
       let remove_title_fn = scanner.follow_call(address + pattern.len() - 1)?;
+      log::debug!("Scanned remove_title_fn: 0x{:08X}", remove_title_fn);
 
       return Ok((set_title_fn, remove_title_fn));
+    }
+  }
+
+  bail!("Could not find the correct assertion.")
+}
+
+fn find_skill_data_table_pointer(scanner: &Scanner) -> Result<usize> {
+  let addresses = scanner.scan_for_assertions(
+    Some(r"P:\Code\Gw\Const\ConstSkill.cpp"),
+    Some(r"index < arrsize(s_skill)"),
+  )?;
+
+  for address in addresses {
+    let pattern = pattern![
+      0x5d, // POP EBP
+      0xc3, // RET
+    ];
+
+    let address = address + 0xf; // scan only within 0x10 bytes after the assertion
+    if scanner.scan_from_until(&pattern, address, address + 0x10).is_ok() {
+      let size = std::mem::size_of::<models::skill::Skill>().to_le_bytes();
+      let pattern = pattern![
+        0x69, 0xc6, size[0], size[1], size[2], size[3], // IMUL EAX, ESI, size
+      ];
+
+      let address = scanner.scan_from(&pattern, address)? + pattern.len();
+
+      let pattern = pattern![
+        0x05, // ADD EAX, skill_data_table_ptr
+      ];
+
+      let address = scanner.scan_from(&pattern, address)? + pattern.len();
+      let skill_data_table_ptr = unsafe { (address as *const usize).read_unaligned() };
+      log::debug!("Scanned skill_data_table_ptr: 0x{:08X}", skill_data_table_ptr);
+
+      return Ok(skill_data_table_ptr);
     }
   }
 
