@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use hudhook::imgui;
 
+pub mod color;
 pub mod lua;
 pub mod render;
 pub mod utils;

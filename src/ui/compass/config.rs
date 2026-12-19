@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct CompassConfig {
   pub enabled: bool,
+  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub position: [f32; 2],
   pub size: f32,
 }

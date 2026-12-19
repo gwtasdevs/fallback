@@ -266,10 +266,9 @@ impl Overlay {
     let top = skill_frame.top;
     let bottom = top + skill_frame.height;
 
-    let multiple = ((config.text_size / 13.).ceil() as u32).clamp(1, 3);
-    let font_type = match multiple {
-      2 => FontType::Default2X,
+    let font_type = match config.text_size_multiplier.clamp(1, 3) {
       3 => FontType::Default3X,
+      2 => FontType::Default2X,
       _ => FontType::Default,
     };
 

@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub(super) fn serialize_as_flow<S: serde::Serializer>(value: &[f32; 2], serializer: S) -> Result<S::Ok, S::Error> {
+  serde_saphyr::FlowSeq(*value).serialize(serializer)
+}
+
 use crate::{
   ui::{
     compass::config::CompassConfig, consumables::config::ConsumablesConfig, info::config::InfoConfig,
@@ -24,7 +28,9 @@ pub struct Config {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowConfig {
+  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub position: [f32; 2],
+  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub size: [f32; 2],
   pub collapsed: bool,
 }

@@ -22,7 +22,9 @@ impl Default for OverlaysConfig {
 #[serde(default)]
 pub struct EffectsConfig {
   pub enabled: bool,
+  #[serde(with = "crate::ui::common::color")]
   pub fill_color: [f32; 4],
+  #[serde(with = "crate::ui::common::color")]
   pub text_color: [f32; 4],
 }
 
@@ -47,9 +49,11 @@ pub struct SkillbarConfig {
 #[serde(default)]
 pub struct SkillbarCooldownConfig {
   pub enabled: bool,
+  #[serde(with = "crate::ui::common::color")]
   pub fill_color: [f32; 4],
+  #[serde(with = "crate::ui::common::color")]
   pub text_color: [f32; 4],
-  pub text_size: f32,
+  pub text_size_multiplier: u32,
 }
 
 impl Default for SkillbarCooldownConfig {
@@ -58,7 +62,7 @@ impl Default for SkillbarCooldownConfig {
       enabled: true,
       fill_color: [0., 0., 0., 0.5],
       text_color: [1., 1., 1., 1.],
-      text_size: 26.,
+      text_size_multiplier: 2,
     }
   }
 }
@@ -71,7 +75,9 @@ pub struct SkillbarEffectsConfig {
   pub gap: f32,
   pub offset: f32,
   pub size: f32,
+  #[serde(with = "crate::ui::common::color")]
   pub fill_color: [f32; 4],
+  #[serde(with = "crate::ui::common::color")]
   pub text_color: [f32; 4],
 }
 
