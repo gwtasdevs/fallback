@@ -236,7 +236,7 @@ lua!(|gw_api: Arc<Gw>| {
       },
       #[doc = "Get how long before this effect ends in milliseconds."]
       get_effect_remaining_duration = async |skill_id: models::skill::SkillId| -> Result<u32> {
-        Ok(gw_api.player.get_effect_remaining_duration(skill_id))
+        Ok(gw_api.player.get_effect_remaining_duration_by_skill_id(skill_id))
       },
       #[doc = "Equip an item by its unique id, which can be found in the Info window."]
       equip_item = async |unique_id: String| -> Result<()> {

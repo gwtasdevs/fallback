@@ -295,8 +295,8 @@ fn find_instance_info_pointer(scanner: &Scanner) -> Result<usize> {
 
   let address = scanner.scan_from(&pattern, address)? + pattern.len();
   let instance_info_ptr = unsafe { (address as *const usize).read_unaligned() };
-
   log::debug!("Scanned instance_info_ptr: 0x{:08X}", instance_info_ptr);
+
   Ok(instance_info_ptr)
 }
 
@@ -313,8 +313,8 @@ fn find_map_loaded_ui_message_id(scanner: &Scanner) -> Result<usize> {
   ];
   let address = scanner.scan_back_from(&pattern, address)? + 1;
   let map_loaded_ui_message_id = unsafe { (address as *const usize).read_unaligned() };
-
   log::debug!("Scanned map_loaded_ui_message_id: 0x{:08X}", map_loaded_ui_message_id);
+
   Ok(map_loaded_ui_message_id) // 0x10000098
 }
 
@@ -336,8 +336,8 @@ fn find_find_path_function(scanner: &Scanner) -> Result<usize> {
   ];
   let address = scanner.scan_from(&pattern, address)?;
   let find_path_function = scanner.follow_call(address)?;
-
   log::debug!("Scanned find_path_function: 0x{:08X}", find_path_function);
+
   Ok(find_path_function)
 }
 
@@ -355,8 +355,8 @@ fn find_area_info_pointer(scanner: &Scanner) -> Result<usize> {
 
   let address = scanner.scan_from(&pattern, address)? + 1;
   let area_info_ptr = unsafe { (address as *const usize).read_unaligned() };
-
   log::debug!("Scanned area_info_ptr: 0x{:08X}", area_info_ptr);
+
   Ok(area_info_ptr)
 }
 

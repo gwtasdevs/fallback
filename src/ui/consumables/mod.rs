@@ -25,6 +25,7 @@ use crate::{
   ui::{Module, common::render, config::Config},
 };
 
+pub mod config;
 pub mod textures;
 
 const DELAY: Duration = Duration::from_millis(5000);
@@ -294,7 +295,7 @@ impl Consumables {
         let overlap_ms = overlap.as_millis();
         !get_consumable_effects(consumable_id)
           .iter()
-          .any(|skill_id| self.gw.player.get_effect_remaining_duration(*skill_id) as u128 > overlap_ms)
+          .any(|skill_id| self.gw.player.get_effect_remaining_duration_by_skill_id(*skill_id) as u128 > overlap_ms)
       }
     }
   }

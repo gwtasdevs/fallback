@@ -30,6 +30,7 @@ pub struct Gw {
   pub map: map::Map,
   pub packet: Arc<packet::Packet>,
   pub player: player::Player,
+  pub render: Arc<render::Render>,
   pub thread: Arc<thread::Thread>,
   pub ui: Arc<ui::Ui>,
 }
@@ -43,13 +44,17 @@ impl Drop for Gw {
 pub fn init() -> Result<Gw> {
   let scanner = unsafe { Scanner::new(GetModuleHandleW(None)?)? };
 
-  let (camera, thread) = parallel![|| camera::init(&scanner), || thread::init(&scanner)]?;
+  let (camera, render, thread) = parallel![|| camera::init(&scanner), || render::init(&scanner), || thread::init(
+    &scanner
+  ),]?;
 
+  let render = Arc::new(render);
   let thread = Arc::new(thread);
   let player_agent_id_ptr = camera.camera_ptr; // the first field is the player agent id
 
   let (packet, ui) = parallel![|| packet::init(&scanner, thread.clone()), || ui::init(
     &scanner,
+    render.clone(),
     thread.clone()
   ),]?;
 
@@ -81,6 +86,7 @@ pub fn init() -> Result<Gw> {
     map,
     packet,
     player,
+    render,
     thread,
     ui,
   })

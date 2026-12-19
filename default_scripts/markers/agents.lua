@@ -36,6 +36,7 @@ marker_group = {
       properties = {
         border_opacity = 1,
         border_thickness = 1.5,
+        draw_priority = 150,
       },
       when = function(agent_id)
         return gw.agent.get_target_agent_id() == agent_id

@@ -1,6 +1,6 @@
 use std::{cell::RefCell, collections::HashSet};
 
-use hudhook::imgui::{self, MouseButton, StyleColor, StyleVar, Ui};
+use hudhook::imgui::{self, MouseButton, StyleColor, StyleVar, TreeNodeFlags, Ui};
 use strum::IntoEnumIterator;
 
 use crate::ui::common::{Key, KeyMode};
@@ -280,6 +280,47 @@ pub fn resize_window(
         config_changed = true;
       }
     });
+
+  config_changed
+}
+
+pub fn settings(ui: &Ui, label: &str, enabled: &mut bool, f: impl FnOnce()) -> bool {
+  let mut config_changed = false;
+
+  let start_pos = ui.cursor_pos();
+
+  let checkbox_width = get_checkbox_width(ui);
+  let x_offset = ui.content_region_avail()[0] - checkbox_width;
+
+  if x_offset > 0. {
+    ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
+  }
+
+  if ui.checkbox("##enabled", enabled) {
+    config_changed = true;
+  }
+  if ui.is_item_hovered() {
+    ui.tooltip_text(if *enabled {
+      format!("Disable {label}")
+    } else {
+      format!("Enable {label}")
+    });
+  }
+
+  ui.set_cursor_pos(start_pos);
+
+  let tree = {
+    let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
+    ui.tree_node_config(label)
+      .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
+      .push()
+  };
+
+  if let Some(_token) = tree {
+    ui.indent();
+    f();
+    ui.unindent();
+  }
 
   config_changed
 }
