@@ -57,7 +57,7 @@ pub struct SkillBarCast {
 pub struct SkillBarSkill {
   /* +000 */ pub adrenaline_a: u32,
   /* +004 */ pub adrenaline_b: u32,
-  /* +008 */ pub recharge: u32,
+  /* +008 */ pub recharged_timestamp: u32,
   /* +00c */ pub skill_id: SkillId,
   /* +010 */ event: u32,
   /* +014 */
@@ -86,7 +86,6 @@ pub struct Skill {
 }
 
 impl Skill {
-  #[expect(unused)]
   pub fn get_energy_cost(&self) -> u8 {
     match self.energy_cost {
       11 => 15,

@@ -212,7 +212,8 @@ unsafe extern "cdecl" fn async_decode_string_callback(data_ptr: usize, decoded_s
         len += 1;
       }
 
-      if len > 0 {
+      // do not try if the len is huge, in case gw returns garbage
+      if len > 0 && len < 5000 && decoded_str_ptr.is_aligned() {
         let slice = unsafe { std::slice::from_raw_parts(decoded_str_ptr, len) };
         let _ = sender.send(Some(String::from_utf16_lossy(slice)));
         return;

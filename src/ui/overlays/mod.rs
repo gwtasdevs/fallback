@@ -1,9 +1,13 @@
-use std::sync::{
-  Arc,
-  atomic::{AtomicBool, Ordering},
+use std::{
+  collections::HashMap,
+  sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+  },
 };
 
 use anyhow::Result;
+use hudhook::imgui::TextureId;
 
 use crate::{
   gw::{
@@ -11,7 +15,7 @@ use crate::{
     models::{skill::SkillType, ui::FrameState},
   },
   read_ptr,
-  ui::{Module, common::render},
+  ui::{FontType, Module, common::render},
 };
 
 pub mod config;
@@ -52,7 +56,7 @@ impl Module for Overlay {
   fn render(
     &mut self,
     ui: &hudhook::imgui::Ui,
-    _textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
+    _textures: &HashMap<&'static str, TextureId>,
     config: &mut super::config::Config,
   ) -> bool {
     if !config.overlays.enabled {
@@ -60,82 +64,102 @@ impl Module for Overlay {
     }
 
     if let Some(skillbar) = self.gw.player.get_skill_bar() {
-      if config.overlays.skill_cooldown {}
-
-      if config.overlays.skill_effects_enabled {
+      let cooldown_config = &mut config.overlays.skillbar.cooldown;
+      let effects_config = &mut config.overlays.skillbar.effects;
+      if cooldown_config.enabled || effects_config.enabled {
         if self.skill_frames_dirty.load(Ordering::Relaxed) {
           self.update_skillbar_position();
         }
 
-        let gap = 2.;
-        let offset = 10.;
-        let size = 18.;
-
         let skills = unsafe { (&raw const (*skillbar).skills).read_unaligned() };
         for (i, skill) in skills.into_iter().enumerate() {
-          let skill_data = self.gw.player.get_skill_data(skill.skill_id);
-          let Some(skill_type) = read_ptr!(skill_data, .skill_type) else {
-            continue;
-          };
-          if skill_type == SkillType::Hex {
-            continue;
-          }
-
           let Some(skill_frame) = self.skill_frames[i].as_ref() else {
             continue;
           };
 
-          match (i, &self.skill_frames_layout, config.overlays.skill_effects_flipped) {
-            (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
-              // overlay sits below the skillbar
-              let left = skill_frame.left;
-              let right = left + skill_frame.width;
-              let mut top = skill_frame.top + skill_frame.height + offset;
-              let mut bottom = top + size;
-              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
-                top += size + gap;
-                bottom += size + gap;
-              }
+          if cooldown_config.enabled {
+            let left = skill_frame.left;
+            let right = left + skill_frame.width;
+            let top = skill_frame.top;
+            let bottom = top + skill_frame.height;
+            if let Some(cooldown) = self.gw.player.get_skill_cooldown(skill.skill_id) {
+              let multiple = ((cooldown_config.text_size / 13.).ceil() as u32).clamp(1, 3);
+              let font_type = match multiple {
+                2 => FontType::Default2X,
+                3 => FontType::Default3X,
+                _ => FontType::Default,
+              };
+
+              let font_id = ui.fonts().fonts()[font_type as usize];
+              let _font_token = ui.push_font(font_id);
+              ui.set_window_font_scale(cooldown_config.text_size / (multiple as f32 * 13.));
+              Self::draw_skillbar_cooldown(ui, cooldown_config, [left, top], [right, bottom], cooldown);
+              ui.set_window_font_scale(1.);
             }
-            (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
-              // overlay sits above the skillbar
-              let left = skill_frame.left;
-              let right = left + skill_frame.width;
-              let mut bottom = skill_frame.top - offset;
-              let mut top = bottom - size;
-              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
-                top -= size + gap;
-                bottom -= size + gap;
-              }
+          }
+
+          if effects_config.enabled {
+            let skill_data = self.gw.player.get_skill_data(skill.skill_id);
+            if read_ptr!(skill_data, .skill_type).is_none_or(|skill_type| skill_type == SkillType::Hex) {
+              continue;
             }
-            (_, SkillFrameLayout::SingleColumn, false)
-            | (1, SkillFrameLayout::DoubleColumn, _)
-            | (3, SkillFrameLayout::DoubleColumn, _)
-            | (5, SkillFrameLayout::DoubleColumn, _)
-            | (7, SkillFrameLayout::DoubleColumn, _) => {
-              // overlay sits right of the skillbar
-              let mut left = skill_frame.left + skill_frame.width + offset;
-              let mut right = left + size;
-              let top = skill_frame.top;
-              let bottom = top + skill_frame.height;
-              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
-                left += size + gap;
-                right += size + gap;
+
+            let gap = effects_config.gap;
+            let offset = effects_config.offset;
+            let size = effects_config.size;
+
+            match (i, &self.skill_frames_layout, effects_config.flipped) {
+              (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
+                // overlay sits below the skillbar
+                let left = skill_frame.left;
+                let right = left + skill_frame.width;
+                let mut top = skill_frame.top + skill_frame.height + offset;
+                let mut bottom = top + size;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                  top += size + gap;
+                  bottom += size + gap;
+                }
               }
-            }
-            (_, SkillFrameLayout::SingleColumn, true) | (_, SkillFrameLayout::DoubleColumn, _) => {
-              // overlay sits left of the skillbar
-              let mut right = skill_frame.left - offset;
-              let mut left = right - size;
-              let top = skill_frame.top;
-              let bottom = top + skill_frame.height;
-              for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                Self::draw(ui, &config.overlays, [left, top], [right, bottom], remaining, duration);
-                left -= size + gap;
-                right -= size + gap;
+              (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
+                // overlay sits above the skillbar
+                let left = skill_frame.left;
+                let right = left + skill_frame.width;
+                let mut bottom = skill_frame.top - offset;
+                let mut top = bottom - size;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                  top -= size + gap;
+                  bottom -= size + gap;
+                }
+              }
+              (_, SkillFrameLayout::SingleColumn, false)
+              | (1, SkillFrameLayout::DoubleColumn, _)
+              | (3, SkillFrameLayout::DoubleColumn, _)
+              | (5, SkillFrameLayout::DoubleColumn, _)
+              | (7, SkillFrameLayout::DoubleColumn, _) => {
+                // overlay sits right of the skillbar
+                let mut left = skill_frame.left + skill_frame.width + offset;
+                let mut right = left + size;
+                let top = skill_frame.top;
+                let bottom = top + skill_frame.height;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                  left += size + gap;
+                  right += size + gap;
+                }
+              }
+              (_, SkillFrameLayout::SingleColumn, true) | (_, SkillFrameLayout::DoubleColumn, _) => {
+                // overlay sits left of the skillbar
+                let mut right = skill_frame.left - offset;
+                let mut left = right - size;
+                let top = skill_frame.top;
+                let bottom = top + skill_frame.height;
+                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
+                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                  left -= size + gap;
+                  right -= size + gap;
+                }
               }
             }
           }
@@ -149,23 +173,23 @@ impl Module for Overlay {
   fn render_settings(
     &mut self,
     ui: &hudhook::imgui::Ui,
-    _textures: &std::collections::HashMap<&'static str, hudhook::imgui::TextureId>,
+    _textures: &HashMap<&'static str, TextureId>,
     config: &mut super::config::Config,
   ) -> bool {
     let mut config_changed = false;
 
     config_changed |= render::settings(ui, "Overlays", &mut config.overlays.enabled, || {
-      if ui.checkbox("Skill cooldown", &mut config.overlays.skill_cooldown) {
+      if ui.checkbox("Skill cooldown", &mut config.overlays.skillbar.cooldown.enabled) {
         config_changed = true;
       }
 
-      if ui.checkbox("Skill effects", &mut config.overlays.skill_effects_enabled) {
+      if ui.checkbox("Skill effects", &mut config.overlays.skillbar.effects.enabled) {
         config_changed = true;
       }
 
       if ui.checkbox(
         "Flip skill effects position",
-        &mut config.overlays.skill_effects_flipped,
+        &mut config.overlays.skillbar.effects.flipped,
       ) {
         config_changed = true;
       }
@@ -185,9 +209,28 @@ impl Module for Overlay {
 }
 
 impl Overlay {
-  fn draw(
+  fn draw_skillbar_cooldown(
     ui: &hudhook::imgui::Ui,
-    config: &config::OverlaysConfig,
+    config: &config::SkillbarCooldownConfig,
+    [left, top]: [f32; 2],
+    [right, bottom]: [f32; 2],
+    cooldown: u32,
+  ) {
+    let draw_list = ui.get_background_draw_list();
+    let text = if cooldown > 1000 {
+      format!("{:.0}", cooldown as f32 / 1000.)
+    } else {
+      format!("{:.1}", cooldown as f32 / 1000.)
+    };
+    let [text_width, text_height] = ui.calc_text_size(&text);
+    let x = (right + left - text_width) / 2.;
+    let y = (bottom + top - text_height) / 2.;
+    draw_list.add_text([x, y], config.text_color, &text);
+  }
+
+  fn draw_skillbar_effects(
+    ui: &hudhook::imgui::Ui,
+    config: &config::SkillbarEffectsConfig,
     [left, top]: [f32; 2],
     [right, bottom]: [f32; 2],
     remaining: u32,

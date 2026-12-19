@@ -68,13 +68,24 @@ impl Player {
     self.get_skill_cooldown(skill_id).is_some()
   }
 
+  fn get_current_skill_timestamp(&self) -> u32 {
+    let tick_count = unsafe { GetTickCount() };
+    let skill_timer = unsafe { (self.skill_timer_ptr as *const u32).read_unaligned() };
+    tick_count.wrapping_add(skill_timer)
+  }
+
   pub fn get_skill_cooldown(&self, skill_id: models::skill::SkillId) -> Option<u32> {
     if let Some(skill_bar) = self.get_skill_bar()
       && let Some(skills) = read_ptr!(skill_bar, .skills)
     {
       for skill in skills {
         if { skill.skill_id } == skill_id {
-          return Some(skill.recharge);
+          let now = self.get_current_skill_timestamp();
+          if skill.recharged_timestamp > now {
+            return Some(skill.recharged_timestamp.wrapping_sub(now));
+          } else {
+            return None;
+          }
         }
       }
     }
@@ -108,12 +119,10 @@ impl Player {
     };
 
     let mut durations = vec![];
-    let tick_count = unsafe { GetTickCount() };
-    let skill_timer = unsafe { (self.skill_timer_ptr as *const u32).read_unaligned() };
-    let current_timestamp = tick_count.wrapping_add(skill_timer);
+    let now = self.get_current_skill_timestamp();
 
     for effect in effects.into_iter().filter(|effect| { effect.skill_id } == skill_id) {
-      let time_elapsed = current_timestamp.wrapping_sub(effect.timestamp);
+      let time_elapsed = now.wrapping_sub(effect.timestamp);
       let duration = (effect.duration * 1000.) as u32;
       if duration >= time_elapsed {
         let remaining = duration.wrapping_sub(time_elapsed);

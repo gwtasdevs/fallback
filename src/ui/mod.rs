@@ -53,6 +53,13 @@ static IS_RIGHT_MOUSE_DOWN: AtomicBool = AtomicBool::new(false);
 
 const WND_PROC_HOOK_SUBCLASS_ID: usize = 17563;
 
+#[derive(Eq, Hash, PartialEq)]
+pub enum FontType {
+  Default,
+  Default2X,
+  Default3X,
+}
+
 pub trait Module: Send + Sync {
   fn render(
     &mut self,
@@ -116,8 +123,6 @@ impl ImguiRenderLoop for RenderLoop {
 
     let size_pixels = 13.;
     let default_font_config = FontConfig {
-      oversample_h: 3,
-      oversample_v: 3,
       pixel_snap_h: true,
       size_pixels,
       ..FontConfig::default()
@@ -126,23 +131,37 @@ impl ImguiRenderLoop for RenderLoop {
     let fa_font_config = FontConfig {
       glyph_offset: [0.5, 1.],
       glyph_ranges: FontGlyphRanges::from_slice(&[0xe000, 0xf8ff, 0]), // Unicode Private Use Area
-      oversample_h: 3,
-      oversample_v: 3,
       pixel_snap_h: true,
       size_pixels,
-      ..Default::default()
+      ..FontConfig::default()
     };
 
-    ctx.fonts().add_font(&[
+    // The order of .add_font calls must match the FontType enum declared above.
+    let fonts = ctx.fonts();
+    fonts.add_font(&[
       FontSource::DefaultFontData {
-        config: Some(default_font_config),
+        config: Some(default_font_config.clone()),
       },
       FontSource::TtfData {
         data: FA_FONT,
         size_pixels,
-        config: Some(fa_font_config),
+        config: Some(fa_font_config.clone()),
       },
     ]);
+
+    fonts.add_font(&[FontSource::DefaultFontData {
+      config: Some(FontConfig {
+        size_pixels: size_pixels * 2.,
+        ..default_font_config.clone()
+      }),
+    }]);
+
+    fonts.add_font(&[FontSource::DefaultFontData {
+      config: Some(FontConfig {
+        size_pixels: size_pixels * 3.,
+        ..default_font_config.clone()
+      }),
+    }]);
 
     for consumable_id in crate::fb::models::ConsumableId::iter() {
       let asset_id = consumables::textures::get_texture_asset_id(&consumable_id);
