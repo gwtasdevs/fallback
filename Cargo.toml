@@ -30,7 +30,7 @@ notify-debouncer-mini = "0.8"
 rayon = "1"
 scopeguard = "1"
 serde = { version = "1", features = ["derive"] }
-serde_yaml = "0.9"
+serde-saphyr = "3"
 simplelog = "0.12"
 strum = { version = "0.28", features = ["derive"] }
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "sync", "time"] }
