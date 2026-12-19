@@ -1,3 +1,4 @@
+#[repr(C, packed)]
 pub struct DxContext {
   /* +0000 */ _unknown0: [u8; 0x170],
   /* +0170 */ gpu_name: [u16; 0x20],
