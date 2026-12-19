@@ -42,11 +42,11 @@ mod info;
 mod overlays;
 mod scripts;
 
+const CASCADIA_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/CascadiaCode.ttf"));
 const FA_FONT: &[u8] = include_bytes!(concat!(
   env!("CARGO_MANIFEST_DIR"),
   "/assets/Font Awesome 7 Free-Solid-900.otf"
 ));
-const ROBOTO_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/Roboto-Regular.ttf"));
 static DEFAULT_SCRIPTS: include_dir::Dir<'_> = include_dir::include_dir!("$CARGO_MANIFEST_DIR/default_scripts");
 
 static IS_IMGUI_CAPTURING_MOUSE: AtomicBool = AtomicBool::new(false);
@@ -122,7 +122,7 @@ impl ImguiRenderLoop for RenderLoop {
 
     ctx.set_ini_filename(None);
 
-    let size_pixels = 16.;
+    let size_pixels = 14.;
     let default_font_config = FontConfig {
       pixel_snap_h: true,
       size_pixels,
@@ -139,9 +139,10 @@ impl ImguiRenderLoop for RenderLoop {
 
     // The order of .add_font calls must match the FontType enum declared above.
     let fonts = ctx.fonts();
+    let data = CASCADIA_FONT;
     fonts.add_font(&[
       FontSource::TtfData {
-        data: ROBOTO_FONT,
+        data,
         size_pixels,
         config: Some(FontConfig::default()),
       },
@@ -153,7 +154,7 @@ impl ImguiRenderLoop for RenderLoop {
     ]);
 
     fonts.add_font(&[FontSource::TtfData {
-      data: ROBOTO_FONT,
+      data,
       size_pixels: size_pixels * 2.,
       config: Some(FontConfig {
         size_pixels: size_pixels * 2.,
@@ -162,7 +163,7 @@ impl ImguiRenderLoop for RenderLoop {
     }]);
 
     fonts.add_font(&[FontSource::TtfData {
-      data: ROBOTO_FONT,
+      data,
       size_pixels: size_pixels * 3.,
       config: Some(FontConfig {
         size_pixels: size_pixels * 3.,

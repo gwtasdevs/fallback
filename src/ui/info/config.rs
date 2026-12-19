@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct InfoConfig {
   pub enabled: bool,
+  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub position: [f32; 2],
+  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub size: [f32; 2],
   pub collapsed: bool,
 }
