@@ -28,7 +28,7 @@ pub struct Effect {
   /* +004 */ pub attribute_level: u32,
   /* +008 */ pub effect_id: u32,
   /* +00c */
-  /** non-zero means maintained enchantment - caster id */
+  /** non-zero means the caster id of a maintained enchantment */
   pub agent_id: u32,
   /* +010 */ pub duration: f32,
   /* +014 */ pub timestamp: u32,

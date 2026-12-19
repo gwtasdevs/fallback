@@ -22,11 +22,17 @@ impl Default for OverlaysConfig {
 #[serde(default)]
 pub struct EffectsConfig {
   pub enabled: bool,
+  pub fill_color: [f32; 4],
+  pub text_color: [f32; 4],
 }
 
 impl Default for EffectsConfig {
   fn default() -> Self {
-    Self { enabled: true }
+    Self {
+      enabled: true,
+      fill_color: [0., 0., 0., 0.5],
+      text_color: [1., 1., 1., 1.],
+    }
   }
 }
 
@@ -41,7 +47,8 @@ pub struct SkillbarConfig {
 #[serde(default)]
 pub struct SkillbarCooldownConfig {
   pub enabled: bool,
-  pub text_color: [f32; 3],
+  pub fill_color: [f32; 4],
+  pub text_color: [f32; 4],
   pub text_size: f32,
 }
 
@@ -49,7 +56,8 @@ impl Default for SkillbarCooldownConfig {
   fn default() -> Self {
     Self {
       enabled: true,
-      text_color: [1., 1., 1.],
+      fill_color: [0., 0., 0., 0.5],
+      text_color: [1., 1., 1., 1.],
       text_size: 26.,
     }
   }
@@ -63,8 +71,8 @@ pub struct SkillbarEffectsConfig {
   pub gap: f32,
   pub offset: f32,
   pub size: f32,
-  pub fill_color: [f32; 3],
-  pub text_color: [f32; 3],
+  pub fill_color: [f32; 4],
+  pub text_color: [f32; 4],
 }
 
 impl Default for SkillbarEffectsConfig {
@@ -75,8 +83,8 @@ impl Default for SkillbarEffectsConfig {
       gap: 2.,
       offset: 10.,
       size: 18.,
-      fill_color: [0.5, 0.5, 0.75],
-      text_color: [1., 1., 1.],
+      fill_color: [0.5, 0.5, 0.75, 1.],
+      text_color: [1., 1., 1., 1.],
     }
   }
 }

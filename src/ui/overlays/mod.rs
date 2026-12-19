@@ -63,6 +63,39 @@ impl Module for Overlay {
       return false;
     }
 
+    if config.overlays.effects.enabled
+      && let Some(effects) = self.gw.player.get_effects()
+    {
+      let frame = self.gw.ui.frame.get_frame_by_label("Effects");
+      if !frame.is_null() {
+        for effect in effects.iter() {
+          let Some((remaining, duration)) = self.gw.player.get_effect_remaining_duration(effect) else {
+            continue;
+          };
+          if duration == 0 {
+            continue;
+          }
+
+          let skill_id = unsafe { (&raw const (*effect).skill_id).read_unaligned() };
+          let effect_frame = self.gw.ui.frame.get_child_frame(frame, skill_id as usize + 0x4);
+          if effect_frame.is_null() {
+            continue;
+          }
+          let position = unsafe { (&raw const (*effect_frame).position) };
+          let (left, top) = self.gw.ui.frame.get_frame_top_left_on_screen(position);
+          let (width, height) = self.gw.ui.frame.get_size_on_screen(position);
+          let skill_frame_info = SkillFrameInfo {
+            top,
+            left,
+            width,
+            height,
+          };
+
+          Self::draw_effect_duration(ui, &config.overlays.effects, &skill_frame_info, remaining);
+        }
+      }
+    }
+
     if let Some(skillbar) = self.gw.player.get_skill_bar() {
       let cooldown_config = &mut config.overlays.skillbar.cooldown;
       let effects_config = &mut config.overlays.skillbar.effects;
@@ -77,25 +110,10 @@ impl Module for Overlay {
             continue;
           };
 
-          if cooldown_config.enabled {
-            let left = skill_frame.left;
-            let right = left + skill_frame.width;
-            let top = skill_frame.top;
-            let bottom = top + skill_frame.height;
-            if let Some(cooldown) = self.gw.player.get_skill_cooldown(skill.skill_id) {
-              let multiple = ((cooldown_config.text_size / 13.).ceil() as u32).clamp(1, 3);
-              let font_type = match multiple {
-                2 => FontType::Default2X,
-                3 => FontType::Default3X,
-                _ => FontType::Default,
-              };
-
-              let font_id = ui.fonts().fonts()[font_type as usize];
-              let _font_token = ui.push_font(font_id);
-              ui.set_window_font_scale(cooldown_config.text_size / (multiple as f32 * 13.));
-              Self::draw_skillbar_cooldown(ui, cooldown_config, [left, top], [right, bottom], cooldown);
-              ui.set_window_font_scale(1.);
-            }
+          if cooldown_config.enabled
+            && let Some(cooldown) = self.gw.player.get_skill_cooldown(skill.skill_id)
+          {
+            Self::draw_skillbar_cooldown(ui, cooldown_config, skill_frame, cooldown);
           }
 
           if effects_config.enabled {
@@ -111,8 +129,8 @@ impl Module for Overlay {
             match (i, &self.skill_frames_layout, effects_config.flipped) {
               (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
                 // overlay sits below the skillbar
-                let left = skill_frame.left;
-                let right = left + skill_frame.width;
+                let left = skill_frame.left + 1.;
+                let right = left + skill_frame.width - 1.;
                 let mut top = skill_frame.top + skill_frame.height + offset;
                 let mut bottom = top + size;
                 for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
@@ -123,8 +141,8 @@ impl Module for Overlay {
               }
               (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
                 // overlay sits above the skillbar
-                let left = skill_frame.left;
-                let right = left + skill_frame.width;
+                let left = skill_frame.left + 1.;
+                let right = left + skill_frame.width - 1.;
                 let mut bottom = skill_frame.top - offset;
                 let mut top = bottom - size;
                 for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
@@ -141,8 +159,8 @@ impl Module for Overlay {
                 // overlay sits right of the skillbar
                 let mut left = skill_frame.left + skill_frame.width + offset;
                 let mut right = left + size;
-                let top = skill_frame.top;
-                let bottom = top + skill_frame.height;
+                let top = skill_frame.top + 1.;
+                let bottom = top + skill_frame.height - 1.;
                 for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
                   Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
                   left += size + gap;
@@ -153,8 +171,8 @@ impl Module for Overlay {
                 // overlay sits left of the skillbar
                 let mut right = skill_frame.left - offset;
                 let mut left = right - size;
-                let top = skill_frame.top;
-                let bottom = top + skill_frame.height;
+                let top = skill_frame.top + 1.;
+                let bottom = top + skill_frame.height - 1.;
                 for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
                   Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
                   left -= size + gap;
@@ -209,14 +227,55 @@ impl Module for Overlay {
 }
 
 impl Overlay {
+  fn draw_effect_duration(
+    ui: &hudhook::imgui::Ui,
+    config: &config::EffectsConfig,
+    skill_frame: &SkillFrameInfo,
+    remaining: u32,
+  ) {
+    let left = skill_frame.left;
+    let right = left + skill_frame.width;
+    let top = skill_frame.top;
+    let bottom = top + skill_frame.height;
+
+    let text = if remaining > 1000 {
+      format!("{:.0}", remaining as f32 / 1000.)
+    } else {
+      format!("{:.1}", remaining as f32 / 1000.)
+    };
+    let [text_width, text_height] = ui.calc_text_size(&text);
+    let x = right - text_width;
+    let y = bottom - text_height;
+
+    let draw_list = ui.get_background_draw_list();
+    draw_list
+      .add_rect([x, y], [right, bottom], config.fill_color)
+      .filled(true)
+      .build();
+    draw_list.add_text([x, y], config.text_color, &text);
+  }
+
   fn draw_skillbar_cooldown(
     ui: &hudhook::imgui::Ui,
     config: &config::SkillbarCooldownConfig,
-    [left, top]: [f32; 2],
-    [right, bottom]: [f32; 2],
+    skill_frame: &SkillFrameInfo,
     cooldown: u32,
   ) {
-    let draw_list = ui.get_background_draw_list();
+    let left = skill_frame.left;
+    let right = left + skill_frame.width;
+    let top = skill_frame.top;
+    let bottom = top + skill_frame.height;
+
+    let multiple = ((config.text_size / 13.).ceil() as u32).clamp(1, 3);
+    let font_type = match multiple {
+      2 => FontType::Default2X,
+      3 => FontType::Default3X,
+      _ => FontType::Default,
+    };
+
+    let font_id = ui.fonts().fonts()[font_type as usize];
+    let _font_token = ui.push_font(font_id);
+
     let text = if cooldown > 1000 {
       format!("{:.0}", cooldown as f32 / 1000.)
     } else {
@@ -225,6 +284,13 @@ impl Overlay {
     let [text_width, text_height] = ui.calc_text_size(&text);
     let x = (right + left - text_width) / 2.;
     let y = (bottom + top - text_height) / 2.;
+
+    let draw_list = ui.get_background_draw_list();
+    draw_list
+      .add_rect([x, y], [x + text_width, y + text_height], config.fill_color)
+      .rounding(100.)
+      .filled(true)
+      .build();
     draw_list.add_text([x, y], config.text_color, &text);
   }
 

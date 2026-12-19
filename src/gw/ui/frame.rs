@@ -76,6 +76,10 @@ impl Frame {
   }
 
   pub fn get_frame_top_left_on_screen(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    if position.is_null() {
+      return (0., 0.);
+    }
+
     let screen_left = unsafe { (&raw const (*position).screen_left).read_unaligned() };
     let screen_top = unsafe { (&raw const (*position).screen_top).read_unaligned() };
     let viewport_height = unsafe { (&raw const (*position).viewport_height).read_unaligned() };
@@ -86,6 +90,10 @@ impl Frame {
   }
 
   pub fn get_size_on_screen(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    if position.is_null() {
+      return (0., 0.);
+    }
+
     let screen_left = unsafe { (&raw const (*position).screen_left).read_unaligned() };
     let screen_right = unsafe { (&raw const (*position).screen_right).read_unaligned() };
     let screen_top = unsafe { (&raw const (*position).screen_top).read_unaligned() };
@@ -100,6 +108,10 @@ impl Frame {
   }
 
   fn get_viewport_scale(&self, position: *const super::models::ui::FramePosition) -> (f32, f32) {
+    if position.is_null() {
+      return (0., 0.);
+    }
+
     let viewport_width = unsafe { (&raw const (*position).viewport_width).read_unaligned() };
     let viewport_height = unsafe { (&raw const (*position).viewport_height).read_unaligned() };
 

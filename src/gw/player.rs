@@ -110,6 +110,27 @@ impl Player {
   }
 
   /**
+   * Returns (time remaining in ms, total duration in ms), or None if the effect has expired.
+   * A duration of 0 means the effect last forever.
+   */
+  pub fn get_effect_remaining_duration(&self, effect: *const models::skill::Effect) -> Option<(u32, u32)> {
+    let duration = unsafe { (&raw const (*effect).duration).read_unaligned() };
+    let duration = (duration * 1000.) as u32;
+    if duration == 0 {
+      return Some((0, 0));
+    }
+
+    let timestamp = unsafe { (&raw const (*effect).timestamp).read_unaligned() };
+    let now = self.get_current_skill_timestamp();
+    let time_elapsed = now.wrapping_sub(timestamp);
+    if duration > time_elapsed {
+      Some((duration.wrapping_sub(time_elapsed), duration))
+    } else {
+      None
+    }
+  }
+
+  /**
    * Returns a list of tuples (time remaining in ms, total duration in ms).
    * Sorted in ascending order by the time remaining.
    */
@@ -118,26 +139,17 @@ impl Player {
       return vec![];
     };
 
-    let mut durations = vec![];
-    let now = self.get_current_skill_timestamp();
-
-    for effect in effects.into_iter().filter(|effect| { effect.skill_id } == skill_id) {
-      let time_elapsed = now.wrapping_sub(effect.timestamp);
-      let duration = (effect.duration * 1000.) as u32;
-      if duration >= time_elapsed {
-        let remaining = duration.wrapping_sub(time_elapsed);
-        durations.push((remaining, duration));
-      } else if duration == 0 {
-        durations.push((0, 0));
-      }
-    }
-
+    let mut durations = effects
+      .iter()
+      .filter(|&effect| skill_id == unsafe { (&raw const (*effect).skill_id).read_unaligned() })
+      .filter_map(|effect| self.get_effect_remaining_duration(effect))
+      .collect::<Vec<_>>();
     durations.sort_by_key(|(remaining, _)| *remaining);
 
     durations
   }
 
-  pub fn get_effect_remaining_duration(&self, skill_id: models::skill::SkillId) -> u32 {
+  pub fn get_effect_remaining_duration_by_skill_id(&self, skill_id: models::skill::SkillId) -> u32 {
     self
       .get_effect_durations(skill_id)
       .last()
