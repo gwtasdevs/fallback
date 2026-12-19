@@ -41,6 +41,7 @@ mod consumables;
 mod info;
 mod overlays;
 mod scripts;
+mod splits;
 
 const CASCADIA_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/CascadiaCode.ttf"));
 const FA_FONT: &[u8] = include_bytes!(concat!(
@@ -503,6 +504,7 @@ async fn sync_modules(
       Box::new(consumables::init(gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(overlays::init(gw.clone())?),
+      Box::new(splits::init()),
       Box::new(scripts::init(
         gw.clone(),
         lua.clone(),

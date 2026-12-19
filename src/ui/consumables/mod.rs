@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use hudhook::imgui::{self, TextureId, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId};
 
 use crate::{
   fb::{ApiMessage, consumables::ConsumablesApiMessage, models::ConsumableId},
@@ -406,46 +406,13 @@ impl Module for Consumables {
   ) -> bool {
     let mut config_changed = false;
 
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.consumables.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.consumables.enabled {
-        "Disable consumables"
-      } else {
-        "Enable consumables"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Consumables")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
-        .push()
-    };
-
-    if let Some(_token) = tree {
-      ui.indent();
-
+    config_changed |= render::settings(ui, "Consumables", &mut config.consumables.enabled, || {
       let mut icon_size = config.consumables.icon_size as i32;
       if ui.slider("Icon Size", 6, 128, &mut icon_size) {
         config.consumables.icon_size = icon_size as f32;
         config_changed = true;
       }
-
-      ui.unindent();
-    }
+    });
 
     config_changed
   }

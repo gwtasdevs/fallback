@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, TextureId, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -425,46 +425,9 @@ impl Module for Compass {
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    let mut config_changed = false;
-
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.compass.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.compass.enabled {
-        "Disable compass"
-      } else {
-        "Enable compass"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Compass")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
-        .push()
-    };
-
-    if let Some(_token) = tree {
-      ui.indent();
-
+    render::settings(ui, "Compass", &mut config.compass.enabled, || {
       ui.text("No settings available.");
-
-      ui.unindent();
-    }
-
-    config_changed
+    })
   }
 
   fn process_api_messages(&mut self, config: &mut Config, messages: &[ApiMessage]) -> bool {

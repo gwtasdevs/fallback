@@ -1,0 +1,58 @@
+use std::collections::HashMap;
+
+use hudhook::imgui::{self, TextureId};
+
+use crate::{
+  fb::ApiMessage,
+  ui::{Module, common::render, config::Config},
+};
+
+pub mod config;
+
+pub struct Splits;
+
+impl Module for Splits {
+  fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
+    if !config.splits.enabled {
+      return false;
+    }
+
+    let mut config_changed = false;
+
+    ui.window("Splits")
+      .collapsed(config.splits.collapsed, imgui::Condition::FirstUseEver)
+      .position(config.splits.position, imgui::Condition::FirstUseEver)
+      .size(config.splits.size, imgui::Condition::FirstUseEver)
+      .movable(!config.lock_windows)
+      .resizable(!config.lock_windows)
+      .build(|| {
+        let position = ui.window_pos();
+        if position != config.splits.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
+          config.splits.position = position;
+          config_changed = true;
+        }
+
+        let size = ui.window_size();
+        if size != config.splits.size && !ui.is_mouse_down(imgui::MouseButton::Left) {
+          config.splits.size = size;
+          config_changed = true;
+        }
+      });
+
+    config_changed
+  }
+
+  fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
+    render::settings(ui, "Splits", &mut config.splits.enabled, || {
+      ui.text("No settings available.");
+    })
+  }
+
+  fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
+    false
+  }
+}
+
+pub fn init() -> Splits {
+  Splits
+}

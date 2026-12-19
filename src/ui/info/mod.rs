@@ -170,38 +170,9 @@ impl Module for Info {
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    let mut config_changed = false;
-
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.info.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.info.enabled {
-        "Disable info window"
-      } else {
-        "Enable info window"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let _tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Info")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::BULLET)
-        .push()
-    };
-
-    config_changed
+    render::settings(ui, "Info", &mut config.info.enabled, || {
+      ui.text("No settings available.");
+    })
   }
 
   fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
