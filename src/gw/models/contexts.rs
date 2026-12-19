@@ -65,7 +65,7 @@ pub struct AgentContext {
   /* +000 */ _unknown0: [u8; 0x98],
   /* +098 */ pub agent_summaries: Array<AgentSummary>,
   /* +0a8 */ _unknown1: [u8; 0x104],
-  /* +1ac */ instance_timer: u32,
+  /* +1ac */ pub instance_timer: u32,
   /* +1b0 */
 }
 

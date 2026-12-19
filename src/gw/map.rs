@@ -53,7 +53,7 @@ impl Map {
             continue;
           }
 
-          if Self::point_in_trapezoid(start.0, start.1, trapezoid) {
+          if Self::is_point_in_trapezoid(start.0, start.1, trapezoid) {
             start_point = Some(PathingPoint {
               x: start.0,
               y: start.1,
@@ -61,7 +61,7 @@ impl Map {
               trapezoid,
             });
           }
-          if Self::point_in_trapezoid(end.0, end.1, trapezoid) {
+          if Self::is_point_in_trapezoid(end.0, end.1, trapezoid) {
             end_point = Some(PathingPoint {
               x: end.0,
               y: end.1,
@@ -122,7 +122,7 @@ impl Map {
     }
   }
 
-  fn point_in_trapezoid(x: f32, y: f32, trapezoid: *const PathingTrapezoid) -> bool {
+  fn is_point_in_trapezoid(x: f32, y: f32, trapezoid: *const PathingTrapezoid) -> bool {
     if trapezoid.is_null() {
       return false;
     }
@@ -173,6 +173,10 @@ impl Map {
 
   pub fn get_instance_type(&self) -> InstanceType {
     read_ptr!(self.instance_info_ptr as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading)
+  }
+
+  pub fn get_instance_time(&self) -> u32 {
+    read_ptr!(self.thread.get_game_context(), .agent.instance_timer).unwrap_or(0)
   }
 
   pub fn get_map_id(&self) -> Option<models::map::Map> {

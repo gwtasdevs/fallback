@@ -504,7 +504,7 @@ async fn sync_modules(
       Box::new(consumables::init(gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(overlays::init(gw.clone())?),
-      Box::new(splits::init()),
+      Box::new(splits::init(gw.clone(), lua.clone())?),
       Box::new(scripts::init(
         gw.clone(),
         lua.clone(),

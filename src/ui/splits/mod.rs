@@ -1,15 +1,19 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
+use anyhow::Result;
 use hudhook::imgui::{self, TextureId};
 
 use crate::{
   fb::ApiMessage,
+  gw::Gw,
   ui::{Module, common::render, config::Config},
 };
 
 pub mod config;
 
-pub struct Splits;
+pub struct Splits {
+  gw: Arc<Gw>,
+}
 
 impl Module for Splits {
   fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
@@ -53,6 +57,6 @@ impl Module for Splits {
   }
 }
 
-pub fn init() -> Splits {
-  Splits
+pub fn init(gw: Arc<Gw>) -> Result<Splits> {
+  Ok(Splits { gw })
 }
