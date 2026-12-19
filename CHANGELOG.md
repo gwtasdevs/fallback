@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/gwtasdevs/fallback/compare/fallback-v0.5.1...fallback-v0.6.0) (2026-12-19)
+
+
+### Features
+
+* overlays ([#64](https://github.com/gwtasdevs/fallback/issues/64)) ([cb78e51](https://github.com/gwtasdevs/fallback/commit/cb78e5180c1abc7539f0640fd26d164a3f2fabf2))
+
+
+### Bug Fixes
+
+* migrate to serde_saphyr ([#67](https://github.com/gwtasdevs/fallback/issues/67)) ([0495261](https://github.com/gwtasdevs/fallback/commit/049526170545d721c07e6271684f40f0e42cd433))
+
 ## [0.5.1](https://github.com/gwtasdevs/fallback/compare/fallback-v0.5.0...fallback-v0.5.1) (2026-12-18)
 
 
