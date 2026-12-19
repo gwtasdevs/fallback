@@ -184,7 +184,7 @@ impl Marker {
           r#"
           {{
             type = "circle",
-            name = {name},
+            name = "{name}",
             x = {x},
             y = {y},
             radius = {radius},
@@ -197,9 +197,9 @@ impl Marker {
             draw_priority = {draw_priority},
             when = {when},
           }}
-        "#
+          "#
         ),
-        name = format!(r#""{}""#, name),
+        name = name,
         x = x.to_string(),
         y = y.to_string(),
         radius = radius.to_string(),

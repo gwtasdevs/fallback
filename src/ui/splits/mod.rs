@@ -7,12 +7,15 @@ use crate::{
   fb::ApiMessage,
   gw::Gw,
   ui::{Module, common::render, config::Config},
+  utils::CONFIG_PATH,
 };
 
 pub mod config;
+pub mod models;
 
 pub struct Splits {
   gw: Arc<Gw>,
+  splits_root: models::SplitGroup,
 }
 
 impl Module for Splits {
@@ -22,6 +25,8 @@ impl Module for Splits {
     }
 
     let mut config_changed = false;
+
+    let instance_time = self.gw.map.get_instance_time();
 
     ui.window("Splits")
       .collapsed(config.splits.collapsed, imgui::Condition::FirstUseEver)
@@ -57,6 +62,11 @@ impl Module for Splits {
   }
 }
 
-pub fn init(gw: Arc<Gw>) -> Result<Splits> {
-  Ok(Splits { gw })
+pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>) -> Result<Splits> {
+  let splits_path = CONFIG_PATH.join("splits");
+  std::fs::create_dir_all(&splits_path)?;
+
+  let splits_root = models::SplitGroup::new(lua.clone(), splits_path, true);
+
+  Ok(Splits { gw, splits_root })
 }

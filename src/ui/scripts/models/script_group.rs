@@ -196,7 +196,7 @@ impl ScriptGroup {
             {root_name} = {{
             {fields}
             }}
-          "#
+            "#
           ),
           root_name = Self::ROOT_NAME,
           fields = fields.join("\n"),

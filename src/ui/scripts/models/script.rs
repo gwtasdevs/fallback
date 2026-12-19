@@ -82,12 +82,7 @@ impl Script {
     let enabled = table.get::<Option<bool>>("enabled")?.unwrap_or(true);
     let name = table.get::<Option<String>>("name")?.unwrap_or(name);
     let throttle = table.get::<Option<u32>>("throttle")?;
-    let triggers = table
-      .get::<Option<Vec<mlua::Table>>>("triggers")?
-      .unwrap_or(vec![])
-      .iter()
-      .map(Trigger::try_from)
-      .collect::<Result<Vec<_>, _>>()?;
+    let triggers = table.get::<Option<Vec<Trigger>>>("triggers")?.unwrap_or(vec![]);
     let run = table.get::<mlua::Function>("run")?;
     let when = table.get::<Option<mlua::Function>>("when")?;
 

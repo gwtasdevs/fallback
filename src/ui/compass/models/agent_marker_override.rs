@@ -54,7 +54,7 @@ impl AgentMarkerOverride {
           properties = {properties},
           when = {when},
         }}
-      "#
+        "#
       ),
       channel = format!(r#""{}""#, self.channel),
       name = format!(r#""{}""#, self.name),

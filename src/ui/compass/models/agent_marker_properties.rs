@@ -115,7 +115,7 @@ impl AgentMarkerProperties {
           fill_opacity = {fill_opacity},
           draw_priority = {draw_priority},
         }}
-      "#
+        "#
       ),
       shape = self.shape.as_ref().map_or("nil".to_string(), |shape| format!(
         "Shape.{}",
