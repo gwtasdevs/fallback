@@ -16,7 +16,6 @@ pub struct Quest {
   thread: Arc<Thread>,
   ui: Arc<Ui>,
 
-  // get_quest_data_fn: unsafe extern "cdecl" fn(quest_id: u32, update_markers: bool),
   get_quest_info_fn: unsafe extern "cdecl" fn(quest_id: u32),
 }
 
@@ -61,13 +60,11 @@ impl Quest {
   }
 
   pub fn request_quest_info(&self, quest_id: u32) {
-    // let data_func = self.get_quest_data_fn;
     let info_func = self.get_quest_info_fn;
 
     self.thread.fire_and_forget(move || {
       unsafe {
         info_func(quest_id);
-        // data_func(quest_id, false);
       };
     });
   }
@@ -104,26 +101,15 @@ impl Quest {
 }
 
 pub fn init(scanner: &Scanner, thread: Arc<Thread>, ui: Arc<Ui>) -> Result<Quest> {
-  let get_quest_info_fn = parallel![
-    // || find_get_quest_data_function(scanner).context("Could not find get_quest_data_fn function."),
-    || find_get_quest_info_function(scanner).context("Could not find get_quest_info_fn function."),
-  ]?;
+  let get_quest_info_fn =
+    parallel![|| find_get_quest_info_function(scanner).context("Could not find get_quest_info_fn function."),]?;
 
   Ok(Quest {
     thread,
     ui,
-    // get_quest_data_fn: unsafe { std::mem::transmute(get_quest_data_fn) },
     get_quest_info_fn: unsafe { std::mem::transmute(get_quest_info_fn) },
   })
 }
-
-// fn find_get_quest_data_function(scanner: &Scanner) -> Result<usize> {
-
-//   let get_quest_data_fn = scanner.follow_call(address)?;
-//   log::debug!("Scanned get_quest_data_fn: 0x{:08X}", get_quest_data_fn);
-
-//   Ok(get_quest_data_fn)
-// }
 
 fn find_get_quest_info_function(scanner: &Scanner) -> Result<usize> {
   let addresses = scanner.scan_for_assertions(

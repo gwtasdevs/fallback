@@ -15,6 +15,7 @@ use crate::{
 
 lua_enum!(models::agent::WeaponType, u8, "WeaponType");
 lua_enum!(models::chat::ChatTextChannel, u32, "Channel");
+lua_enum!(models::map::DoorId, u32, "Door");
 lua_enum!(models::map::InstanceType, u32, "InstanceType");
 lua_enum!(models::map::MapId, u32, "Map");
 lua_enum!(models::player::AttributeId, u8, "Attribute");

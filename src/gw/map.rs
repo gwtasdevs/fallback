@@ -1,4 +1,8 @@
-use std::{ptr::null, sync::Arc};
+use std::{
+  collections::HashMap,
+  ptr::null,
+  sync::{Arc, RwLock},
+};
 
 use anyhow::{Context, Result};
 
@@ -8,6 +12,7 @@ use crate::{
       self, Array,
       contexts::{PathingMap, PathingPoint, PathingTrapezoid},
       map::{AreaFlags, AreaInfo, InstanceInfo, InstanceType},
+      packet::{InstanceLoadFilePacket, Packet, StartMapObjectAnimationPacket},
       ui_message::MapLoadedUiMessage,
     },
     scan::Scanner,
@@ -32,6 +37,16 @@ pub struct Map {
   map_loaded_ui_message_id: usize,
   map_travel_ui_message_id: usize,
   current_region_id_ptr: usize,
+  door_status: Arc<RwLock<HashMap<u32, bool>>>,
+  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
+}
+
+impl Drop for Map {
+  fn drop(&mut self) {
+    if let Some(cleanup) = self._cleanup.take() {
+      cleanup();
+    }
+  }
 }
 
 impl Map {
@@ -223,6 +238,14 @@ impl Map {
     read_ptr!(self.thread.get_game_context(), .map.map_boundary.pathing_maps_container.pathing_maps)
   }
 
+  pub fn is_door_open(&self, door_id: u32) -> bool {
+    if let Ok(door_status) = self.door_status.read() {
+      door_status.get(&door_id).copied().unwrap_or(false)
+    } else {
+      false
+    }
+  }
+
   pub fn travel(&self, map_id: models::map::MapId) {
     self.travel_advanced(
       map_id,
@@ -254,7 +277,12 @@ impl Map {
   }
 }
 
-pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<crate::gw::ui::Ui>) -> Result<Map> {
+pub fn init(
+  scanner: &Scanner,
+  packet: Arc<crate::gw::packet::Packet>,
+  thread: Arc<crate::gw::thread::Thread>,
+  ui: Arc<crate::gw::ui::Ui>,
+) -> Result<Map> {
   let (
     instance_info_ptr,
     map_loaded_ui_message_id,
@@ -272,6 +300,48 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     || find_current_region_id_ptr(scanner).context("Could not find current_region_id pointer."),
   ]?;
 
+  let door_status = Arc::new(RwLock::new(HashMap::<u32, bool>::new()));
+
+  let door_status_ref = door_status.clone();
+  let load_instance_packet_hook_id =
+    packet.register_packet_received_hook::<InstanceLoadFilePacket>(InstanceLoadFilePacket::HEADER, move |_| {
+      if let Ok(mut door_status) = door_status_ref.write() {
+        door_status.clear();
+      }
+
+      false
+    });
+
+  let door_status_ref = door_status.clone();
+  let instance_info_ptr_ref = instance_info_ptr;
+  let map_object_packet_hook_id = packet.register_packet_received_hook::<StartMapObjectAnimationPacket>(
+    StartMapObjectAnimationPacket::HEADER,
+    move |packet| {
+      let packet = unsafe { packet.read_unaligned() };
+
+      let instance_type =
+        read_ptr!(instance_info_ptr_ref as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading);
+
+      if instance_type == InstanceType::Explorable && packet.animation_stage == 2 {
+        match packet.animation_type {
+          16 => {
+            if let Ok(mut door_status) = door_status_ref.write() {
+              door_status.insert(packet.object_id, true);
+            }
+          }
+          3 | 9 => {
+            if let Ok(mut door_status) = door_status_ref.write() {
+              door_status.insert(packet.object_id, false);
+            }
+          }
+          _ => {}
+        }
+      }
+
+      false
+    },
+  );
+
   Ok(Map {
     thread,
     ui,
@@ -282,6 +352,11 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     map_loaded_ui_message_id,
     map_travel_ui_message_id,
     current_region_id_ptr,
+    door_status,
+    _cleanup: Some(Box::new(move || {
+      packet.deregister_packet_received_hook(InstanceLoadFilePacket::HEADER, &load_instance_packet_hook_id);
+      packet.deregister_packet_received_hook(StartMapObjectAnimationPacket::HEADER, &map_object_packet_hook_id);
+    })),
   })
 }
 

@@ -67,7 +67,7 @@ pub fn init() -> Result<Gw> {
     || chat::init(&scanner, ui.clone()),
     || interact::init(&scanner, thread.clone(), ui.clone()),
     || item::init(&scanner, player_agent_id_ptr, thread.clone(), ui.clone()),
-    || map::init(&scanner, thread.clone(), ui.clone()),
+    || map::init(&scanner, packet.clone(), thread.clone(), ui.clone()),
     || quest::init(&scanner, thread.clone(), ui.clone()),
   ]?;
   let item = Arc::new(item);

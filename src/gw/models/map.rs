@@ -59,6 +59,60 @@ pub struct AreaInfo {
 #[derive(super::Enum!)]
 #[repr(u32)]
 #[allow(clippy::enum_variant_names)]
+pub enum DoorId {
+  UrgozZone2 = 45420,  // Life Drain
+  UrgozZone3 = 11692,  // Levers
+  UrgozZone4 = 54552,  // Bridge Wolves
+  UrgozZone5 = 1760,   // More Wolves
+  UrgozZone6 = 40330,  // Energy Drain
+  UrgozZone7 = 60114,  // Exhaustion
+  UrgozZone8 = 37191,  // Pillars
+  UrgozZone9 = 35500,  // Blood Drinkers
+  UrgozZone10 = 34278, // Bridge
+  UrgozZone11 = 15529, // Urgoz 1
+
+  DeepRoom1First = 12669,  // Room 1 Complete = Room 5 open
+  DeepRoom1Second = 11692, // Room 1 Complete = Room 5 open
+  DeepRoom2First = 54552,  // Room 2 Complete = Room 5 open
+  DeepRoom2Second = 1760,  // Room 2 Complete = Room 5 open
+  DeepRoom3First = 45425,  // Room 3 Complete = Room 5 open
+  DeepRoom3Second = 48290, // Room 3 Complete = Room 5 open
+  DeepRoom4First = 40330,  // Room 4 Complete = Room 5 open
+  DeepRoom4Second = 60114, // Room 4 Complete = Room 5 open
+  DeepRoom5 = 29594,       // Room 5 Complete = Room 1,2,3,4,6 open
+  DeepRoom6 = 49742,       // Room 6 Complete = Room 7 open
+  DeepRoom7 = 55680,       // Room 7 Complete = Room 8 open
+  DeepRoom9 = 99887,
+  DeepRoom11 = 28961, // Room 11 door is always open. Use to START room 11 when it comes into range.
+
+  DoaFoundry_entrance_r1 = 39534,
+  DoaFoundry_r1_r2 = 6356,
+  DoaFoundry_r2_r3 = 45276,
+  DoaFoundry_r3_r4 = 55421,
+  DoaFoundry_r4_r5 = 49719,
+  DoaFoundry_r5_bb = 45667,
+  DoaFoundry_behind_bb = 1731,
+  DoaCity_entrance = 63939,
+  DoaCity_wall = 54727,
+  DoaCity_jadoth = 64556,
+  DoaVeil_360_left = 13005,
+  DoaVeil_360_middle = 11772,
+  DoaVeil_360_right = 28851,
+  DoaVeil_derv = 56510,
+  DoaVeil_ranger = 4753,
+  DoaVeil_trench_necro = 46650,
+  DoaVeil_trench_mes = 29594,
+  DoaVeil_trench_ele = 49742,
+  DoaVeil_trench_monk = 55680,
+  DoaVeil_trench_gloom = 28961,
+  DoaVeil_to_gloom = 3,
+  DoaGloom_to_foundry = 17955,
+  DoaGloom_rift = 47069, // not really a door, has animation type=9 when closed
+}
+
+#[derive(super::Enum!)]
+#[repr(u32)]
+#[allow(clippy::enum_variant_names)]
 pub enum MapId {
   None,
   GladiatorsArena,
@@ -825,6 +879,7 @@ mod tests {
     assert_eq!(std::mem::size_of::<InstanceInfo>(), 0x14);
     assert_eq!(std::mem::size_of::<AreaFlags>(), 0x4);
     assert_eq!(std::mem::size_of::<AreaInfo>(), 0x7c);
+    assert_eq!(std::mem::size_of::<DoorId>(), 0x4);
     assert_eq!(std::mem::size_of::<MapId>(), 0x4);
   }
 }
