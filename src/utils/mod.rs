@@ -86,10 +86,10 @@ pub fn open_in_file_explorer(path: &Path) -> bool {
   Command::new("explorer").arg(path).spawn().is_ok()
 }
 
-pub fn open_in_vscode(root_path: &Path, path: &Path) -> bool {
+pub fn open_in_vscode(path: &Path) -> bool {
   if *IS_VSCODE_INSTALLED {
     Command::new("cmd")
-      .args(["/C", "code", &root_path.to_string_lossy(), &path.to_string_lossy()])
+      .args(["/C", "code", &CONFIG_PATH.to_string_lossy(), &path.to_string_lossy()])
       .creation_flags(CREATE_NO_WINDOW.0)
       .spawn()
       .is_ok()

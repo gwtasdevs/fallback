@@ -395,7 +395,7 @@ impl ScriptGroup {
       ui.unindent();
     }
 
-    if enabled.is_some() || new_path.is_some() || enabled.is_some() || name.is_some() {
+    if new_path.is_some() || enabled.is_some() || name.is_some() {
       changes.push(UiMessage::ModifyScriptGroup {
         path: self.path.clone(),
         new_path,

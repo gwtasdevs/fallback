@@ -3,7 +3,7 @@ use indoc::indoc;
 #[derive(Clone)]
 pub struct SplitSegment {
   pub name: String,
-  pub complete: Option<mlua::Function>,
+  pub done: Option<mlua::Function>,
 }
 
 impl mlua::FromLua for SplitSegment {
@@ -21,7 +21,7 @@ impl mlua::FromLua for SplitSegment {
 
     Ok(Self {
       name: table.get("name")?,
-      complete: table.get("complete")?,
+      done: table.get("done")?,
     })
   }
 }
@@ -33,13 +33,13 @@ impl SplitSegment {
         r#"
         {{
           name = "{name}",
-          complete = {complete},
+          done = {done},
         }}
         "#
       ),
       name = self.name,
-      complete = self
-        .complete
+      done = self
+        .done
         .as_ref()
         .and_then(|function| function.info().source)
         .unwrap_or("nil".to_string()),

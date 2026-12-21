@@ -208,7 +208,7 @@ pub struct Quest {
   /* +000 */ pub quest_id: u32,
   /* +004 */ pub state: QuestState,
   /* +008 */ location: *const u16,
-  /* +00c */ pub name: *const u16,
+  /* +00c */ pub encoded_name: *const u16,
   /* +010 */ npc: *const u16,
   /* +014 */ map_from: MapId,
   /* +018 */ marker_x: f32,
@@ -216,8 +216,8 @@ pub struct Quest {
   /* +020 */ marker_z_plane: u32,
   /* +024 */ _unknown0: u32,
   /* +028 */ map_to: MapId,
-  /* +02c */ pub description: *const u16,
-  /* +030 */ pub objectives: *const u16,
+  /* +02c */ pub encoded_description: *const u16,
+  /* +030 */ pub encoded_objectives: *const u16,
   /* +034 */
 }
 

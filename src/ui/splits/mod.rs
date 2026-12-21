@@ -1,15 +1,24 @@
 use std::{
   collections::HashMap,
   sync::{Arc, Mutex},
+  time::Duration,
 };
 
 use anyhow::Result;
+use arc_swap::ArcSwap;
 use hudhook::imgui::{self, StyleColor, StyleVar, TextureId};
+use notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_mini::{DebouncedEventBatch, Debouncer, new_debouncer};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
   fb::ApiMessage,
-  gw::{Gw, models::map::InstanceType},
-  ui::{FontType, Module, common::render, config::Config},
+  gw::{
+    Gw,
+    models::map::{InstanceType, MapId},
+  },
+  ui::{FontType, Module, config::Config, splits::models::attempt::Attempt},
   utils::CONFIG_PATH,
 };
 
@@ -17,9 +26,13 @@ pub mod config;
 pub mod models;
 
 pub struct Splits {
+  // drop order is important here
+  _debouncer: Debouncer<RecommendedWatcher>,
   gw: Arc<Gw>,
   current_attempt: Arc<Mutex<Option<models::attempt::Attempt>>>,
+  runs: Arc<ArcSwap<models::SplitGroup>>,
   _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
+  _cancel_guard: DropGuard,
 }
 
 impl Drop for Splits {
@@ -143,9 +156,10 @@ impl Module for Splits {
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     let mut config_changed = false;
 
-    config_changed |= render::settings(ui, "Splits", &mut config.splits.enabled, || {
-      ui.text("No settings available.");
-    });
+    if let Some(enabled) = self.runs.load().render(ui, true) {
+      config.splits.enabled = enabled;
+      config_changed = true;
+    }
 
     config_changed
   }
@@ -155,35 +169,109 @@ impl Module for Splits {
   }
 }
 
-pub fn init(gw: Arc<Gw>, lua: mlua::Lua) -> Result<Splits> {
+pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Result<Splits> {
   let splits_path = CONFIG_PATH.join("splits");
   std::fs::create_dir_all(&splits_path)?;
 
-  let current_attempt = Arc::new(Mutex::new(None));
-  let runs = Arc::new(models::SplitGroup::new(lua.clone(), splits_path, true));
-
-  let gw_ref = gw.clone();
-  let current_attempt_ref = current_attempt.clone();
-  let hook_id = gw.map.register_map_loaded_hook(move |_| {
-    if gw_ref.map.get_instance_type() == InstanceType::Explorable {
-      if let Some(run) = runs.find_active_run() {
-        *current_attempt_ref.lock().unwrap() = Some(models::attempt::Attempt::new(
-          run.clone(),
-          gw_ref.map.get_instance_time(),
-        ));
-      } else {
-        *current_attempt_ref.lock().unwrap() = None;
-      }
+  let (tx, on_file_event) = tokio::sync::mpsc::unbounded_channel();
+  let mut debouncer = new_debouncer(Duration::from_millis(500), move |result| match result {
+    Ok(events) => {
+      let _ = tx.send(events);
     }
+    Err(err) => {
+      log::warn!("File watcher sent an error: {:?}", err);
+    }
+  })?;
+  debouncer.watcher().watch(&splits_path, RecursiveMode::Recursive)?;
+  log::debug!("File watcher initialized.");
+
+  let current_attempt = Arc::new(Mutex::new(None));
+  let runs = Arc::new(ArcSwap::from_pointee(models::SplitGroup::new(
+    lua.clone(),
+    splits_path,
+    true,
+  )));
+
+  let (tx, on_map_changed) = tokio::sync::mpsc::unbounded_channel();
+  let gw_ref = gw.clone();
+  let on_map_changed_ui_hook_id = gw.map.register_map_loaded_hook(move |_| {
+    let _ = tx.send(gw_ref.map.get_map_id());
+  });
+
+  let _cancel_guard = cancel_token.clone().drop_guard();
+  let gw_ref = gw.clone();
+  let runs_ref = runs.clone();
+  let current_attempt_ref = current_attempt.clone();
+  tokio::spawn(async move {
+    let mut set = tokio::task::JoinSet::new();
+
+    set.spawn(watch_map_loaded(
+      gw_ref,
+      runs_ref.clone(),
+      current_attempt_ref,
+      on_map_changed,
+    ));
+
+    set.spawn(watch_files(runs_ref.clone(), lua.clone(), on_file_event));
+
+    cancel_token.cancelled().await;
+    set.shutdown().await;
   });
 
   Ok(Splits {
+    _debouncer: debouncer,
     gw: gw.clone(),
     current_attempt,
+    runs,
     _cleanup: Some(Box::new(move || {
-      gw.ui.deregister_send_ui_message_hook(&hook_id);
+      gw.ui.deregister_send_ui_message_hook(&on_map_changed_ui_hook_id);
     })),
+    _cancel_guard,
   })
+}
+
+pub async fn watch_map_loaded(
+  gw: Arc<Gw>,
+  runs: Arc<ArcSwap<models::SplitGroup>>,
+  current_attempt: Arc<Mutex<Option<Attempt>>>,
+  mut on_map_changed: UnboundedReceiver<Option<MapId>>,
+) {
+  log::debug!("watching for map changes");
+
+  while on_map_changed.recv().await.is_some() {
+    gw.map.wait_until_map_loaded().await;
+
+    if gw.map.get_instance_type() == InstanceType::Explorable
+      && let Some(run) = runs.load().find_active_run()
+    {
+      log::debug!("Starting split run: {}", run.name);
+      *current_attempt.lock().unwrap() = Some(models::attempt::Attempt::new(run.clone(), 0));
+    }
+  }
+
+  log::debug!("stopped watching for map changes");
+}
+
+pub async fn watch_files(
+  runs: Arc<ArcSwap<models::SplitGroup>>,
+  lua: mlua::Lua,
+  mut on_file_events: UnboundedReceiver<DebouncedEventBatch>,
+) {
+  log::debug!("watching for file changes");
+
+  let mut events = vec![];
+
+  while on_file_events.recv_many(&mut events, 20).await > 0 {
+    if !events.is_empty() {
+      log::info!("Splits modified; reloading.");
+
+      let updated_runs = models::SplitGroup::new(lua.clone(), runs.load().path.to_path_buf(), true);
+
+      runs.store(Arc::new(updated_runs));
+    }
+  }
+
+  log::debug!("stopped watching for file changes");
 }
 
 pub fn format_time(time_ms: u32, show_tenths: bool) -> String {

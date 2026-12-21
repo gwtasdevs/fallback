@@ -119,6 +119,27 @@ impl Info {
         ui.unindent();
       }
     }
+
+    let tree = {
+      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
+      ui.tree_node_config("Quests")
+        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
+        .push()
+    };
+    if let Some(_token) = tree {
+      ui.indent();
+
+      for quest_name in self.gw.quest.get_quests() {
+        ui.text(&quest_name);
+
+        if self.gw.quest.is_completed(&quest_name) {
+          ui.same_line();
+          ui.text("(complete)");
+        }
+      }
+
+      ui.unindent();
+    }
   }
 
   fn render_with_copy(&mut self, ui: &imgui::Ui, label: &str, value: &str) {

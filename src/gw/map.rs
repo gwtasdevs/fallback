@@ -171,6 +171,15 @@ impl Map {
     intersects_r ^ intersects_l
   }
 
+  pub async fn wait_until_map_loaded(&self) {
+    while self.get_instance_type() == InstanceType::Loading
+      || self.get_instance_time() == 0
+      || read_ptr!(self.thread.get_game_context(), .party.player_party.party_id).is_none()
+    {
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+  }
+
   pub fn get_instance_type(&self) -> InstanceType {
     read_ptr!(self.instance_info_ptr as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading)
   }

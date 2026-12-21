@@ -48,40 +48,40 @@ impl Attempt {
     }
 
     for i in self.current_segment_index..self.run.segments.len() {
-      if let Some(complete) = self.run.segments[i].complete.as_ref() {
-        match complete.call::<bool>(()) {
-          Ok(true) => {
-            self.current_segment_index = i + 1;
+      let Some(done) = self.run.segments[i].done.as_ref() else {
+        log::error!("Split segment '{}' has no done function.", self.run.segments[i].name);
+        return;
+      };
+      match done.call::<bool>(()) {
+        Ok(true) => {
+          self.current_segment_index = i + 1;
 
-            if self.segment_times.len() <= i {
-              let previous = self
-                .segment_times
-                .last()
-                .map_or(self.start_time, |(timestamp, _, _)| *timestamp);
+          if self.segment_times.len() <= i {
+            let previous = self
+              .segment_times
+              .last()
+              .map_or(self.start_time, |(timestamp, _, _)| *timestamp);
 
-              self.segment_times.push((now, now - previous, now - self.start_time));
+            self.segment_times.push((now, now - previous, now - self.start_time));
 
-              if self.segment_times.len() == self.run.segments.len() {
-                self.mark_complete();
-                return;
-              }
+            if self.segment_times.len() == self.run.segments.len() {
+              self.mark_complete();
+              return;
             }
           }
-          Ok(false) => {
-            return;
-          }
-          Err(err) => {
-            log::error!(
-              "Error evaluating 'complete' function for split segment '{}' in split run {:?}: {}",
-              self.run.segments[i].name,
-              self.run.path,
-              err
-            );
-            return;
-          }
         }
-      } else {
-        return;
+        Ok(false) => {
+          return;
+        }
+        Err(err) => {
+          log::error!(
+            "Error evaluating 'complete' function for split segment '{}' in split run {:?}: {}",
+            self.run.segments[i].name,
+            self.run.path,
+            err
+          );
+          return;
+        }
       }
     }
   }
@@ -192,13 +192,15 @@ impl Attempt {
             }
           }
         } else if i == self.current_segment_index && is_active {
+          let run_time = instance_time.saturating_sub(self.start_time);
+
           ui.table_next_column();
-          ui.text(format_time(instance_time, true));
+          ui.text(format_time(run_time, true));
 
           if has_run_time_comparison {
             ui.table_next_column();
             if let Some(Some(comparison_time)) = self.run_time_comparisons.get(i) {
-              let comparison_time = instance_time as i64 - *comparison_time as i64;
+              let comparison_time = run_time as i64 - *comparison_time as i64;
               ui.text(format_difference(comparison_time as i32));
             }
           }
@@ -208,7 +210,7 @@ impl Attempt {
               .last()
               .map_or(self.start_time, |(timestamp, _, _)| *timestamp);
 
-            let segment_time = instance_time - previous;
+            let segment_time = instance_time.saturating_sub(previous);
 
             ui.table_next_column();
             ui.text(format_time(segment_time, true));
