@@ -1,3 +1,5 @@
+use bitflags::bitflags;
+
 use crate::gw::models::{
   Array,
   item::{Inventory, Item, Storage},
@@ -170,21 +172,53 @@ unsafe impl Send for PathingPoint {}
 pub struct WorldContext {
   /* +000 */ _unknown0: [u8; 0x508],
   /* +508 */ pub party_effects_context: Array<AgentEffectsContext>,
-  /* +518 */ _unknown1: [u8; 0x4c],
+  /* +518 */ _unknown1: [u8; 0x14],
+  /* +52c */ pub quests: Array<Quest>,
+  /* +53c */ _unknown2: [u8; 0x28],
   /* +564 */ pub mission_objectives: Array<MissionObjective>,
-  /* +574 */ _unknown2: [u8; 0x17c],
+  /* +574 */ _unknown3: [u8; 0x17c],
   /* +6f0 */ pub skill_bars: Array<SkillBar>,
-  /* +700 */ _unknown3: [u8; 0x90],
+  /* +700 */ _unknown4: [u8; 0x90],
   /* +790 */ pub morale: u32,
-  /* +794 */ _unknown4: [u8; 0x38],
+  /* +794 */ _unknown5: [u8; 0x38],
   /* +7cc */ pub agent_infos: Array<AgentInfo>,
-  /* +7dc */ _unknown5: [u8; 0x20],
+  /* +7dc */ _unknown6: [u8; 0x20],
   /* +7fc */ pub npcs: Array<Npc>,
   /* +80c */ pub players: Array<Player>,
   /* +81c */ pub titles: Array<Title>,
   /* +82c */ pub title_tiers: Array<TitleTier>,
-  /* +83c */ _unknown6: [u8; 0x18],
+  /* +83c */ _unknown7: [u8; 0x18],
   /* +854 */
+}
+
+bitflags! {
+  #[repr(transparent)]
+  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+  pub struct QuestState: u32 {
+    const HasDescription        = 1 << 0x00;
+    const IsCompleted           = 1 << 0x01;
+    const IsCurrentMissionQuest = 1 << 0x04;
+    const IsPrimaryQuest        = 1 << 0x05;
+    const IsPrimaryAreaQuest    = 1 << 0x06;
+  }
+}
+
+#[repr(C, packed)]
+pub struct Quest {
+  /* +000 */ pub quest_id: u32,
+  /* +004 */ pub state: QuestState,
+  /* +008 */ location: *const u16,
+  /* +00c */ pub name: *const u16,
+  /* +010 */ npc: *const u16,
+  /* +014 */ map_from: MapId,
+  /* +018 */ marker_x: f32,
+  /* +01c */ marker_y: f32,
+  /* +020 */ marker_z_plane: u32,
+  /* +024 */ _unknown0: u32,
+  /* +028 */ map_to: MapId,
+  /* +02c */ pub description: *const u16,
+  /* +030 */ pub objectives: *const u16,
+  /* +034 */
 }
 
 #[repr(C, packed)]
@@ -283,6 +317,7 @@ mod tests {
     assert_eq!(std::mem::size_of::<PathingTrapezoid>(), 0x30);
     assert_eq!(std::mem::size_of::<PathingPoint>(), 0x10);
     assert_eq!(std::mem::size_of::<WorldContext>(), 0x854);
+    assert_eq!(std::mem::size_of::<Quest>(), 0x34);
     assert_eq!(std::mem::size_of::<Title>(), 0x2c);
     assert_eq!(std::mem::size_of::<TitleTier>(), 0xc);
     assert_eq!(std::mem::size_of::<Npc>(), 0x30);

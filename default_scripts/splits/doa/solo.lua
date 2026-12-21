@@ -5,13 +5,13 @@ run = {
     {
       name = "Cave",
       done = function()
-        return gw.quest.is_complete("To the Rescue!")
+        return gw.quest.is_completed("To the Rescue!")
       end,
     },
     {
       name = "Rift",
       done = function()
-        return gw.quest.is_complete("The Rifts Between Us")
+        return gw.quest.is_completed("The Rifts Between Us")
       end,
     },
     {

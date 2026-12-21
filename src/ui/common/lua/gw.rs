@@ -330,6 +330,20 @@ lua!(|gw_api: Arc<Gw>| {
         Ok(gw_api.player.get_party_size())
       },
     },
+    quest = {
+      is_completed = async |quest_name: String| -> Result<bool> {
+        Ok(gw_api.quest.is_completed(&quest_name))
+      },
+      is_started = async |quest_name: String| -> Result<bool> {
+        Ok(gw_api.quest.is_started(&quest_name))
+      },
+      has_objective = async |quest_name: String, objective: String| -> Result<bool> {
+        Ok(gw_api.quest.has_objective(&quest_name, &objective))
+      },
+      has_completed_objective = async |quest_name: String, objective: String| -> Result<bool> {
+        Ok(gw_api.quest.has_completed_objective(&quest_name, &objective))
+      },
+    },
     util = {
       log = async |message: String| -> Result<()> {
         gw_api.chat.print_chat(models::chat::ChatChannel::Advisory, &message);
