@@ -52,7 +52,7 @@ split_group = {
 ### `splits/doa/solo.lua`
 ```lua
 ---@type SplitRun
-run = {
+split_run = {
   name = "Solo DoA",
   segments = {
     {

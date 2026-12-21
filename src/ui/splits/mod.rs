@@ -45,8 +45,11 @@ impl Module for Splits {
     {
       let border_size = 10.;
 
-      let _bg_token = ui.push_style_color(StyleColor::WindowBg, config.splits.instance_timer.fill_color);
-      let _padding_token = ui.push_style_var(StyleVar::WindowPadding([border_size, border_size]));
+      let _color_tokens = ui.push_style_color(StyleColor::WindowBg, config.splits.instance_timer.fill_color);
+      let _style_tokens = [
+        ui.push_style_var(StyleVar::WindowBorderSize(0.)),
+        ui.push_style_var(StyleVar::WindowPadding([border_size, border_size])),
+      ];
 
       ui.window("##splits_instance_timer")
         .collapsible(false)
@@ -89,16 +92,28 @@ impl Module for Splits {
       .resizable(!config.lock_windows)
       .scroll_bar(false)
       .build(|| {
-        let position = ui.window_pos();
-        if position != config.splits.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
-          config.splits.position = position;
+        let collapsed = ui.is_window_collapsed();
+        if collapsed != config.splits.collapsed {
+          config.splits.collapsed = collapsed;
           config_changed = true;
         }
 
+        let position = ui.window_pos();
+        if position != config.splits.position {
+          config.splits.position = position;
+
+          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+            config_changed = true;
+          }
+        }
+
         let size = ui.window_size();
-        if size != config.splits.size && !ui.is_mouse_down(imgui::MouseButton::Left) {
+        if size != config.splits.size {
           config.splits.size = size;
-          config_changed = true;
+
+          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+            config_changed = true;
+          }
         }
 
         match self.gw.map.get_instance_type() {
@@ -172,23 +187,25 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua) -> Result<Splits> {
 }
 
 pub fn format_time(time_ms: u32, show_tenths: bool) -> String {
-  let total_secs = time_ms as f32 / 1000.;
-  let hours = total_secs / 3600.;
-  let minutes = (total_secs % 3600.) / 60.;
-  let seconds = total_secs % 60.;
-  let tenths = (time_ms as f32 % 1000.) / 100.;
+  let hours = time_ms / (1000 * 60 * 60);
+  let time_ms = time_ms - hours * 1000 * 60 * 60;
+  let minutes = time_ms / (1000 * 60);
+  let time_ms = time_ms - minutes * 1000 * 60;
+  let seconds = time_ms / 1000;
+  let time_ms = time_ms - seconds * 1000;
+  let tenths = time_ms / 100;
 
-  if hours > 0. {
+  if hours > 0 {
     if show_tenths {
-      format!("{hours:.0}:{minutes:02.0}:{seconds:02.0}.{tenths:.0}")
+      format!("{hours}:{minutes:02}:{seconds:02}.{tenths}")
     } else {
-      format!("{hours:.0}:{minutes:02.0}:{seconds:02.0}")
+      format!("{hours}:{minutes:02}:{seconds:02}")
     }
   } else {
     if show_tenths {
-      format!("{minutes:02.0}:{seconds:02.0}.{tenths:.0}")
+      format!("{minutes:02}:{seconds:02}.{tenths}")
     } else {
-      format!("{minutes:02.0}:{seconds:02.0}")
+      format!("{minutes:02}:{seconds:02}")
     }
   }
 }

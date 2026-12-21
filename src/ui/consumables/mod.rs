@@ -316,9 +316,15 @@ impl Module for Consumables {
       .movable(!config.lock_windows)
       .resizable(!config.lock_windows)
       .build(|| {
-        let pos = ui.window_pos();
-        if pos != config.consumables.position {
-          config.consumables.position = pos;
+        let collapsed = ui.is_window_collapsed();
+        if collapsed != config.splits.collapsed {
+          config.splits.collapsed = collapsed;
+          config_changed = true;
+        }
+
+        let position = ui.window_pos();
+        if position != config.consumables.position {
+          config.consumables.position = position;
 
           if !ui.is_mouse_down(imgui::MouseButton::Left) {
             config_changed = true;

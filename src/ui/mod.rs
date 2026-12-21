@@ -321,9 +321,15 @@ impl ImguiRenderLoop for RenderLoop {
         .position(config.window.position, imgui::Condition::FirstUseEver)
         .size(config.window.size, imgui::Condition::FirstUseEver)
         .build(|| {
-          let pos = ui.window_pos();
-          if pos != config.window.position {
-            config.window.position = pos;
+          let collapsed = ui.is_window_collapsed();
+          if collapsed != config.splits.collapsed {
+            config.splits.collapsed = collapsed;
+            config_changed = true;
+          }
+
+          let position = ui.window_pos();
+          if position != config.window.position {
+            config.window.position = position;
             config_changed = true;
           }
 
@@ -332,8 +338,6 @@ impl ImguiRenderLoop for RenderLoop {
             config.window.size = size;
             config_changed = true;
           }
-
-          config_changed = config_changed && !ui.is_mouse_down(imgui::MouseButton::Left);
 
           if let Some(modules) = self.modules.as_mut() {
             let _render_settings_token = ui.push_id("render_settings");

@@ -1,5 +1,5 @@
----@type Run
-run = {
+---@type SplitRun
+split_run = {
   name = "Solo DoA",
   segments = {
     {
