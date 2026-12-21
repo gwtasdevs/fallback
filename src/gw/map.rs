@@ -179,7 +179,7 @@ impl Map {
     read_ptr!(self.thread.get_game_context(), .agent.instance_timer).unwrap_or(0)
   }
 
-  pub fn get_map_id(&self) -> Option<models::map::Map> {
+  pub fn get_map_id(&self) -> Option<models::map::MapId> {
     read_ptr!(self.thread.get_game_context(), .character.current_map_id)
   }
 
@@ -191,7 +191,7 @@ impl Map {
     unsafe { (self.current_region_id_ptr as *const u32).read_unaligned() }
   }
 
-  pub fn get_area_info(&self, map_id: models::map::Map) -> *const AreaInfo {
+  pub fn get_area_info(&self, map_id: models::map::MapId) -> *const AreaInfo {
     let ptr = self.area_info_ptr as *const AreaInfo;
     if ptr.is_null() {
       return ptr;
@@ -200,7 +200,7 @@ impl Map {
     unsafe { ptr.add(map_id as usize) }
   }
 
-  pub fn get_is_pvp_map(&self, map_id: models::map::Map) -> bool {
+  pub fn get_is_pvp_map(&self, map_id: models::map::MapId) -> bool {
     let area_info = self.get_area_info(map_id);
     if area_info.is_null() {
       return false;
@@ -214,7 +214,7 @@ impl Map {
     read_ptr!(self.thread.get_game_context(), .map.map_boundary.pathing_maps_container.pathing_maps)
   }
 
-  pub fn travel(&self, map_id: models::map::Map) {
+  pub fn travel(&self, map_id: models::map::MapId) {
     self.travel_advanced(
       map_id,
       self.get_current_region_id(),
@@ -223,7 +223,7 @@ impl Map {
     );
   }
 
-  pub fn travel_advanced(&self, map_id: models::map::Map, region: u32, language: u32, district: u32) {
+  pub fn travel_advanced(&self, map_id: models::map::MapId, region: u32, language: u32, district: u32) {
     let message = models::ui_message::MapTravelUiMessage {
       map_id,
       region,

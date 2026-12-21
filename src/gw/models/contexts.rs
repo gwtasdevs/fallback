@@ -1,7 +1,7 @@
 use crate::gw::models::{
   Array,
   item::{Inventory, Item, Storage},
-  map::Map,
+  map::MapId,
   player::Player,
   skill::{AgentEffectsContext, SkillBar},
 };
@@ -97,8 +97,8 @@ pub struct CharContext {
   /* +1a0 */ _unknown2: [u8; 0x8c],
   /* +22c */ pub district_id: u32,
   /* +230 */ pub current_language_id: u32,
-  /* +234 */ observed_map_id: Map,
-  /* +238 */ pub current_map_id: Map,
+  /* +234 */ observed_map_id: MapId,
+  /* +238 */ pub current_map_id: MapId,
   /* +23c */ _unknown3: [u8; 0x74],
   /* +2b0 */ pub player_number: u32,
   /* +2b4 */ _unknown4: [u8; 0x11c],

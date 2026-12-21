@@ -16,7 +16,7 @@ use crate::{
 lua_enum!(models::agent::WeaponType, u8, "WeaponType");
 lua_enum!(models::chat::ChatTextChannel, u32, "Channel");
 lua_enum!(models::map::InstanceType, u32, "InstanceType");
-lua_enum!(models::map::Map, u32, "Map");
+lua_enum!(models::map::MapId, u32, "Map");
 lua_enum!(models::player::AttributeId, u8, "Attribute");
 lua_enum!(models::player::ProfessionId, u8, "Profession");
 lua_enum!(models::player::TitleId, u32, "Title");
@@ -202,10 +202,10 @@ lua!(|gw_api: Arc<Gw>| {
       get_instance_type = async || -> Result<models::map::InstanceType> {
         Ok(gw_api.map.get_instance_type())
       },
-      get_map_id = async || -> Result<Option<models::map::Map>> {
+      get_map_id = async || -> Result<Option<models::map::MapId>> {
         Ok(gw_api.map.get_map_id())
       },
-      travel = async |map_id: models::map::Map| -> Result<()> {
+      travel = async |map_id: models::map::MapId| -> Result<()> {
         gw_api.map.travel(map_id);
         Ok(())
       },

@@ -18,7 +18,7 @@ pub enum Trigger {
     win: bool,
   },
   Map {
-    map_id: Option<models::map::Map>,
+    map_id: Option<models::map::MapId>,
     outpost: Option<bool>,
   },
   Skill {
@@ -104,7 +104,7 @@ impl mlua::FromLua for Trigger {
         win: table.get::<Option<bool>>("win")?.unwrap_or(false),
       }),
       "map" => Ok(Trigger::Map {
-        map_id: table.get::<Option<models::map::Map>>("map_id")?,
+        map_id: table.get::<Option<models::map::MapId>>("map_id")?,
         outpost: table.get::<Option<bool>>("outpost")?,
       }),
       "skill" => Ok(Trigger::Skill {

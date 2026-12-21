@@ -6,7 +6,7 @@ use strum::IntoEnumIterator;
 use tokio::{sync::mpsc::UnboundedSender, task::JoinSet};
 
 use crate::{
-  gw::models::{map::Map, skill::SkillId},
+  gw::models::{map::MapId, skill::SkillId},
   ui::{
     common::{
       KeyMode,
@@ -388,7 +388,7 @@ impl Script {
                     map_id: if current_map_id == 0 {
                       None
                     } else {
-                      Map::from_repr(current_map_id)
+                      MapId::from_repr(current_map_id)
                     },
                     outpost: *outpost,
                   };
@@ -407,7 +407,7 @@ impl Script {
                     map_id: if current_map_id == 0 {
                       None
                     } else {
-                      Map::from_repr(current_map_id)
+                      MapId::from_repr(current_map_id)
                     },
                     outpost: match current_outpost {
                       1 => Some(false),
