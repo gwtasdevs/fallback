@@ -166,18 +166,19 @@ impl Ui {
     }
 
     let (tx, rx) = tokio::sync::oneshot::channel::<Option<String>>();
-    let mut sender = Some(tx);
 
     let func = self.async_decode_string_fn;
     let encoded_string_ref = encoded_string.clone();
     self
       .thread
       .execute(move || {
+        let data_ptr = Box::into_raw(Box::new(Some(tx)));
+
         unsafe {
           func(
             encoded_string_ref.as_ptr() as usize,
             async_decode_string_callback,
-            &raw mut sender as usize,
+            data_ptr as usize,
           )
         };
       })
@@ -204,16 +205,20 @@ unsafe extern "cdecl" fn async_decode_string_callback(data_ptr: usize, decoded_s
   if data_ptr.is_null() {
     return;
   }
-  let sender = unsafe { &mut *data_ptr };
+  let mut sender = unsafe { Box::from_raw(data_ptr) };
   if let Some(sender) = sender.take() {
-    if !decoded_str_ptr.is_null() {
+    if !decoded_str_ptr.is_null() && decoded_str_ptr.is_aligned() {
       let mut len = 0;
       while unsafe { decoded_str_ptr.add(len).read_unaligned() } != 0 {
         len += 1;
+
+        // do not try if the len is huge, in case gw returns garbage
+        if len > 10_000 {
+          break;
+        }
       }
 
-      // do not try if the len is huge, in case gw returns garbage
-      if len > 0 && len < 5000 && decoded_str_ptr.is_aligned() {
+      if len > 0 && len < 10_000 {
         let slice = unsafe { std::slice::from_raw_parts(decoded_str_ptr, len) };
         let _ = sender.send(Some(String::from_utf16_lossy(slice)));
         return;
