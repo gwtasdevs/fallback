@@ -452,7 +452,7 @@ impl Module for Compass {
   }
 }
 
-pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -> Result<Compass> {
+pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Result<Compass> {
   let markers_path = CONFIG_PATH.join("markers");
   std::fs::create_dir_all(&markers_path)?;
 
@@ -478,11 +478,7 @@ pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -
   tokio::spawn(async move {
     let mut set = tokio::task::JoinSet::new();
 
-    set.spawn(watch_files(
-      Arc::clone(&markers_root_ref),
-      Arc::clone(&lua),
-      on_file_event,
-    ));
+    set.spawn(watch_files(Arc::clone(&markers_root_ref), lua.clone(), on_file_event));
 
     cancel_token.cancelled().await;
     set.shutdown().await;

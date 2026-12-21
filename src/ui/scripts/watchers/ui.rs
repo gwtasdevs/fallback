@@ -100,7 +100,7 @@ fn find_descendant_script<'a>(root_script: &'a mut ScriptGroup, path: &Path) -> 
 
 pub async fn watch_ui(
   root_script: Arc<ArcSwap<ScriptGroup>>,
-  lua: Arc<mlua::Lua>,
+  lua: mlua::Lua,
   mut receiver: UnboundedReceiver<Vec<UiMessage>>,
 ) {
   log::debug!("Watching for ui changes.");

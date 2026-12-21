@@ -60,6 +60,7 @@ pub enum FontType {
   Default,
   Default2X,
   Default3X,
+  SixtyFourPx,
 }
 
 pub trait Module: Send + Sync {
@@ -168,6 +169,15 @@ impl ImguiRenderLoop for RenderLoop {
       size_pixels: size_pixels * 3.,
       config: Some(FontConfig {
         size_pixels: size_pixels * 3.,
+        ..default_font_config.clone()
+      }),
+    }]);
+
+    fonts.add_font(&[FontSource::TtfData {
+      data,
+      size_pixels: 64.,
+      config: Some(FontConfig {
+        size_pixels: 64.,
         ..default_font_config.clone()
       }),
     }]);
@@ -490,7 +500,7 @@ async fn sync_modules(
   let gw_ref = gw.clone();
   log::debug!("GW API initialized.");
 
-  let lua = Arc::new(init_lua(fb.clone(), gw.clone()));
+  let lua = init_lua(fb.clone(), gw.clone());
   log::debug!("Lua initialized.");
 
   let cancel_token_ref = cancel_token.clone();

@@ -1,29 +1,54 @@
----@type Split
-split = {
+---@type Run
+run = {
   name = "Solo DoA",
-  splits = {
+  segments = {
     {
       name = "Cave",
-      complete = function()
-        return true
+      done = function()
+        return gw.quest.is_complete("To the Rescue!")
       end,
     },
     {
       name = "Rift",
-      complete = function()
-        return true
+      done = function()
+        return gw.quest.is_complete("The Rifts Between Us")
       end,
     },
     {
       name = "Darkness",
-      complete = function()
+      done = function()
         return true
       end,
     },
     {
       name = "Run to Foundry",
-      complete = function()
+      done = function()
         return true
+      end,
+    },
+    {
+      name = "Inside City (left)",
+      done = function()
+        if gw.player.distance_from(-4600, -16000) > 1700 then
+          return false
+        end
+
+        local ignored_names = {
+          ["Famine"] = true,
+          ["Quickening Zephyr"] = true,
+          ["Mind Tormentor"] = true,
+          ["Soul Tormentor"] = true,
+          ["Water Tormentor"] = true,
+        }
+
+        local remaining_enemies = gw.agent.count(function(agent)
+          return agent.is_enemy
+            and not agent.is_dead
+            and gw.player.distance_from(agent.x, agent.y) < 1500
+            and not ignored_names[agent.name]
+        end)
+
+        return remaining_enemies == 0
       end,
     },
   },

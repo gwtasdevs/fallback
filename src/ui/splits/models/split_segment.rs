@@ -1,18 +1,19 @@
 use indoc::indoc;
 
-pub struct SplitLeg {
+#[derive(Clone)]
+pub struct SplitSegment {
   pub name: String,
   pub complete: Option<mlua::Function>,
 }
 
-impl mlua::FromLua for SplitLeg {
+impl mlua::FromLua for SplitSegment {
   fn from_lua(value: mlua::Value, _lua: &mlua::Lua) -> mlua::Result<Self> {
     let table = match value {
       mlua::Value::Table(table) => table,
       _ => {
         return Err(mlua::Error::FromLuaConversionError {
           from: value.type_name(),
-          to: "SplitLeg".to_string(),
+          to: "SplitSegment".to_string(),
           message: Some("Table expected".to_string()),
         });
       }
@@ -25,7 +26,7 @@ impl mlua::FromLua for SplitLeg {
   }
 }
 
-impl SplitLeg {
+impl SplitSegment {
   pub fn lua_format(&self) -> String {
     format!(
       indoc!(
@@ -37,14 +38,11 @@ impl SplitLeg {
         "#
       ),
       name = self.name,
-      complete = format_function(&self.complete),
+      complete = self
+        .complete
+        .as_ref()
+        .and_then(|function| function.info().source)
+        .unwrap_or("nil".to_string()),
     )
   }
-}
-
-fn format_function(function: &Option<mlua::Function>) -> String {
-  function
-    .as_ref()
-    .and_then(|function| function.info().source)
-    .unwrap_or("nil".to_string())
 }

@@ -141,7 +141,6 @@ pub async fn watch_script_triggers(
   root_script: Arc<ArcSwap<ScriptGroup>>,
   tasks: Arc<ArcSwap<Vec<ScriptTask>>>,
   ui_messages_sender: UnboundedSender<Vec<UiMessage>>,
-  _lua: Arc<mlua::Lua>,
 ) {
   log::debug!("Watching for script triggers.");
 

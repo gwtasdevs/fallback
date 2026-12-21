@@ -1,7 +1,4 @@
-use std::{
-  path::{Path, PathBuf},
-  sync::Arc,
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use hudhook::imgui::TreeNodeFlags;
@@ -36,14 +33,13 @@ pub struct Script {
   pub when: Option<mlua::Function>,
   pub last_triggered: Option<std::time::Instant>,
   // TODO: add toggle key
-  _lua: Arc<mlua::Lua>,
 }
 
 impl Script {
   const ROOT_NAME: &str = "script";
   const FIELD_NAMES: [&str; 4] = ["enabled", "name", "throttle", "triggers"];
 
-  pub fn new(lua: Arc<mlua::Lua>, path: PathBuf) -> Self {
+  pub fn new(lua: mlua::Lua, path: PathBuf) -> Self {
     let name = path
       .file_stem()
       .map(|s| s.to_string_lossy().to_string())
@@ -52,7 +48,7 @@ impl Script {
     if let Ok(code) = std::fs::read_to_string(&path) {
       if let Ok(env) = lua::execute_script(&lua, &path, &code) {
         if let Ok(table) = env.get::<mlua::Table>(Self::ROOT_NAME) {
-          if let Ok(script) = Self::from_table(lua.clone(), &table, path.clone(), name.clone()) {
+          if let Ok(script) = Self::from_table(&table, path.clone(), name.clone()) {
             return script;
           } else {
             log::error!("Couldn't parse '{}' definition in script: {:?}", Self::ROOT_NAME, path);
@@ -74,11 +70,10 @@ impl Script {
       run: None,
       when: None,
       last_triggered: None,
-      _lua: lua,
     }
   }
 
-  fn from_table(lua: Arc<mlua::Lua>, table: &mlua::Table, path: PathBuf, name: String) -> Result<Self> {
+  fn from_table(table: &mlua::Table, path: PathBuf, name: String) -> Result<Self> {
     let enabled = table.get::<Option<bool>>("enabled")?.unwrap_or(true);
     let name = table.get::<Option<String>>("name")?.unwrap_or(name);
     let throttle = table.get::<Option<u32>>("throttle")?;
@@ -95,7 +90,6 @@ impl Script {
       run: Some(run),
       when,
       last_triggered: None,
-      _lua: lua,
     })
   }
 

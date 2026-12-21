@@ -1,12 +1,15 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+  collections::HashMap,
+  sync::{Arc, Mutex},
+};
 
 use anyhow::Result;
-use hudhook::imgui::{self, TextureId};
+use hudhook::imgui::{self, StyleColor, StyleVar, TextureId};
 
 use crate::{
   fb::ApiMessage,
-  gw::Gw,
-  ui::{Module, common::render, config::Config},
+  gw::{Gw, models::map::InstanceType},
+  ui::{FontType, Module, common::render, config::Config},
   utils::CONFIG_PATH,
 };
 
@@ -15,7 +18,16 @@ pub mod models;
 
 pub struct Splits {
   gw: Arc<Gw>,
-  splits_root: models::SplitGroup,
+  current_attempt: Arc<Mutex<Option<models::attempt::Attempt>>>,
+  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
+}
+
+impl Drop for Splits {
+  fn drop(&mut self) {
+    if let Some(cleanup) = self._cleanup.take() {
+      cleanup();
+    }
+  }
 }
 
 impl Module for Splits {
@@ -28,12 +40,54 @@ impl Module for Splits {
 
     let instance_time = self.gw.map.get_instance_time();
 
+    if config.splits.instance_timer.enabled
+      && (self.gw.map.get_instance_type() == InstanceType::Explorable || !config.lock_windows)
+    {
+      let border_size = 10.;
+
+      let _bg_token = ui.push_style_color(StyleColor::WindowBg, config.splits.instance_timer.fill_color);
+      let _padding_token = ui.push_style_var(StyleVar::WindowPadding([border_size, border_size]));
+
+      ui.window("##splits_instance_timer")
+        .collapsible(false)
+        .movable(!config.lock_windows)
+        .position(config.splits.instance_timer.position, imgui::Condition::FirstUseEver)
+        .resizable(!config.lock_windows)
+        .scroll_bar(false)
+        .size(config.splits.instance_timer.size, imgui::Condition::FirstUseEver)
+        .title_bar(false)
+        .build(|| {
+          let current_position = ui.window_pos();
+          if current_position != config.splits.instance_timer.position {
+            config.splits.instance_timer.position = current_position;
+            config_changed = true;
+          }
+
+          let current_size = ui.window_size();
+          if current_size != config.splits.instance_timer.size {
+            config.splits.instance_timer.size = current_size;
+            config_changed = true;
+          }
+
+          let font_id = ui.fonts().fonts()[FontType::SixtyFourPx as usize];
+          let _font_token = ui.push_font(font_id);
+          let [_, height] = config.splits.instance_timer.size;
+          let scale = (height - border_size * 2.) / 64.;
+          ui.set_window_font_scale(scale);
+          ui.text_colored(
+            config.splits.instance_timer.text_color,
+            format_time(instance_time, false),
+          );
+        });
+    }
+
     ui.window("Splits")
       .collapsed(config.splits.collapsed, imgui::Condition::FirstUseEver)
       .position(config.splits.position, imgui::Condition::FirstUseEver)
       .size(config.splits.size, imgui::Condition::FirstUseEver)
       .movable(!config.lock_windows)
       .resizable(!config.lock_windows)
+      .scroll_bar(false)
       .build(|| {
         let position = ui.window_pos();
         if position != config.splits.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
@@ -46,15 +100,39 @@ impl Module for Splits {
           config.splits.size = size;
           config_changed = true;
         }
+
+        match self.gw.map.get_instance_type() {
+          InstanceType::Explorable => {
+            if let Ok(mut guard) = self.current_attempt.lock()
+              && let Some(current_attempt) = guard.as_mut()
+            {
+              current_attempt.update_current_segment(instance_time);
+              current_attempt.render(ui, &config.splits, instance_time, true);
+            }
+          }
+          InstanceType::Outpost => {
+            if let Ok(mut guard) = self.current_attempt.lock()
+              && let Some(current_attempt) = guard.as_mut()
+            {
+              current_attempt.mark_complete();
+              current_attempt.render(ui, &config.splits, instance_time, false);
+            }
+          }
+          _ => {}
+        }
       });
 
     config_changed
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    render::settings(ui, "Splits", &mut config.splits.enabled, || {
+    let mut config_changed = false;
+
+    config_changed |= render::settings(ui, "Splits", &mut config.splits.enabled, || {
       ui.text("No settings available.");
-    })
+    });
+
+    config_changed
   }
 
   fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
@@ -62,11 +140,55 @@ impl Module for Splits {
   }
 }
 
-pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>) -> Result<Splits> {
+pub fn init(gw: Arc<Gw>, lua: mlua::Lua) -> Result<Splits> {
   let splits_path = CONFIG_PATH.join("splits");
   std::fs::create_dir_all(&splits_path)?;
 
-  let splits_root = models::SplitGroup::new(lua.clone(), splits_path, true);
+  let current_attempt = Arc::new(Mutex::new(None));
+  let runs = Arc::new(models::SplitGroup::new(lua.clone(), splits_path, true));
 
-  Ok(Splits { gw, splits_root })
+  let gw_ref = gw.clone();
+  let current_attempt_ref = current_attempt.clone();
+  let hook_id = gw.map.register_map_loaded_hook(move |_| {
+    if gw_ref.map.get_instance_type() == InstanceType::Explorable {
+      if let Some(run) = runs.find_active_run() {
+        *current_attempt_ref.lock().unwrap() = Some(models::attempt::Attempt::new(
+          run.clone(),
+          gw_ref.map.get_instance_time(),
+        ));
+      } else {
+        *current_attempt_ref.lock().unwrap() = None;
+      }
+    }
+  });
+
+  Ok(Splits {
+    gw: gw.clone(),
+    current_attempt,
+    _cleanup: Some(Box::new(move || {
+      gw.ui.deregister_send_ui_message_hook(&hook_id);
+    })),
+  })
+}
+
+pub fn format_time(time_ms: u32, show_tenths: bool) -> String {
+  let total_secs = time_ms as f32 / 1000.;
+  let hours = total_secs / 3600.;
+  let minutes = (total_secs % 3600.) / 60.;
+  let seconds = total_secs % 60.;
+  let tenths = (time_ms as f32 % 1000.) / 100.;
+
+  if hours > 0. {
+    if show_tenths {
+      format!("{hours:.0}:{minutes:02.0}:{seconds:02.0}.{tenths:.0}")
+    } else {
+      format!("{hours:.0}:{minutes:02.0}:{seconds:02.0}")
+    }
+  } else {
+    if show_tenths {
+      format!("{minutes:02.0}:{seconds:02.0}.{tenths:.0}")
+    } else {
+      format!("{minutes:02.0}:{seconds:02.0}")
+    }
+  }
 }
