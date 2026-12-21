@@ -121,6 +121,23 @@ fn get_annotations() -> Result<String> {
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
       ---@field when (fun(): boolean)?
 
+      ---@class SplitSegment
+      ---@field name string -- Name of the segment.
+      ---@field done fun(): boolean -- A function that determines when this segment is complete.
+
+      ---@class SplitRun
+      ---@field enabled boolean? -- Default: true.
+      ---@field name string? -- Name of the run. Default: the filename.
+      ---@field segments SplitSegment[] -- The list of segments.
+      ---@field when fun(): boolean -- A function that determines when this run should activate.
+      split_run = nil
+
+      ---@class SplitGroup
+      ---@field enabled boolean? -- Default: true.
+      ---@field name string? -- Name of the group. Default: the folder name.
+      ---@field when (fun(): boolean)? -- A function that determines when any splits within the group should be allowed to run.
+      split_group = nil
+
     ")
   );
   for annotation_getter in inventory::iter::<super::lua_macros::LuaAnnotationGetter> {
