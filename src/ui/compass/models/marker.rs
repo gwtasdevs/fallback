@@ -57,7 +57,7 @@ impl mlua::FromLua for Marker {
     let marker_type = table.get::<String>("type")?;
     let name = table.get::<String>("name")?;
     let when = table.get::<Option<mlua::Function>>("when")?;
-    let when_source = when.as_ref().and_then(|func| get_source_code(func));
+    let when_source = when.as_ref().and_then(get_source_code);
 
     match marker_type.as_str() {
       "agent" => {

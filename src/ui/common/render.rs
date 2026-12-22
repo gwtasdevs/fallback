@@ -27,11 +27,7 @@ impl Animation {
     let progress = (self.elapsed_ms / self.total_ms).min(1.);
     let eased = 1. - (1. - progress).powi(3); // cubic ease-out
 
-    let next_position = self.start_position + self.total_distance * eased;
-
-    log::debug!("Animation tick: {}ms {}", delta_time * 1000., next_position);
-
-    next_position
+    self.start_position + self.total_distance * eased
   }
 
   pub fn is_complete(&self) -> bool {

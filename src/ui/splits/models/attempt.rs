@@ -138,22 +138,11 @@ impl Attempt {
       ui.table_setup_scroll_freeze(0, 1);
 
       let should_auto_scroll = if let Some(auto_scroll_after) = config.auto_scroll_after {
-        if ui.scroll_y() != self.last_scroll_y {
+        if (ui.scroll_y() - self.last_scroll_y).abs() > 1. {
           // cancel any in-progress auto scrolling if the user scrolled manually.
-          log::debug!("animation cancelled");
           self.scroll_animation = None;
           self.user_last_scroll_time = Some(Instant::now());
         }
-
-        if let Some(animation) = self.scroll_animation.as_mut() {
-          ui.set_scroll_y(animation.tick(ui.io().delta_time));
-
-          if animation.is_complete() {
-            log::debug!("animation complete");
-            self.scroll_animation = None;
-          }
-        }
-        self.last_scroll_y = ui.scroll_y();
 
         match self.user_last_scroll_time {
           None => self.current_segment_index != self.last_rendered_segment_index,
@@ -207,6 +196,8 @@ impl Attempt {
 
       ui.table_headers_row();
 
+      let mut active_row_y = None;
+
       for (i, segment) in self.run.segments.iter().enumerate() {
         ui.table_next_row();
 
@@ -222,8 +213,8 @@ impl Attempt {
           if has_run_time_comparison {
             ui.table_next_column();
             if let Some(Some(comparison_time)) = self.run_time_comparisons.get(i) {
-              let comparison_time = run_time as i64 - *comparison_time as i64;
-              ui.text(format_difference(comparison_time as i32));
+              let comparison_time = (run_time as i64 - *comparison_time as i64) as i32;
+              render_delta(ui, comparison_time);
             }
           }
 
@@ -232,18 +223,15 @@ impl Attempt {
             ui.text(format_time(segment_time, true));
 
             if let Some(Some(comparison_time)) = self.segment_comparisons.get(i) {
-              let comparison_time = segment_time as i64 - *comparison_time as i64;
+              let comparison_time = (segment_time as i64 - *comparison_time as i64) as i32;
               ui.table_next_column();
-              ui.text(format_difference(comparison_time as i32));
+              render_delta(ui, comparison_time);
             } else {
               ui.table_next_column();
             }
           }
         } else if i == self.current_segment_index && is_active {
-          if should_auto_scroll {
-            log::debug!("setup auto scroll {} {}", ui.scroll_y(), ui.cursor_pos()[1]);
-            self.scroll_animation = Some(render::Animation::new(ui.scroll_y(), ui.cursor_pos()[1]));
-          }
+          active_row_y = Some(ui.cursor_pos()[1]);
 
           let run_time = instance_time.saturating_sub(self.start_time);
 
@@ -253,8 +241,8 @@ impl Attempt {
           if has_run_time_comparison {
             ui.table_next_column();
             if let Some(Some(comparison_time)) = self.run_time_comparisons.get(i) {
-              let comparison_time = run_time as i64 - *comparison_time as i64;
-              ui.text(format_difference(comparison_time as i32));
+              let comparison_time = (run_time as i64 - *comparison_time as i64) as i32;
+              render_delta(ui, comparison_time);
             }
           }
           if has_segment_comparison {
@@ -269,9 +257,9 @@ impl Attempt {
             ui.text(format_time(segment_time, true));
 
             if let Some(Some(comparison_time)) = self.segment_comparisons.get(i) {
-              let comparison_time = segment_time as i64 - *comparison_time as i64;
+              let comparison_time = (segment_time as i64 - *comparison_time as i64) as i32;
               ui.table_next_column();
-              ui.text(format_difference(comparison_time as i32));
+              render_delta(ui, comparison_time);
             } else {
               ui.table_next_column();
             }
@@ -290,6 +278,25 @@ impl Attempt {
             ui.table_next_column();
           }
         }
+      }
+
+      if should_auto_scroll && let Some(active_row_y) = active_row_y {
+        // the frozen header height cancels out the height of the active row
+        let scrollable_height = ui.window_size()[1];
+        let target_y = (active_row_y - scrollable_height).clamp(0., ui.scroll_max_y());
+        self.scroll_animation = Some(render::Animation::new(ui.scroll_y(), target_y));
+      }
+
+      if let Some(animation) = self.scroll_animation.as_mut() {
+        // can only set the scroll_y after all rows are rendered so it doesn't get clamped
+        self.last_scroll_y = animation.tick(ui.io().delta_time);
+        ui.set_scroll_y(self.last_scroll_y);
+
+        if animation.is_complete() {
+          self.scroll_animation = None;
+        }
+      } else {
+        self.last_scroll_y = ui.scroll_y();
       }
     }
   }
@@ -412,7 +419,13 @@ impl Attempt {
   }
 }
 
-fn format_difference(delta_ms: i32) -> String {
+fn render_delta(ui: &imgui::Ui, delta_ms: i32) {
   let secs = delta_ms as f32 / 1000.;
-  format!("{secs:+.1}")
+  let text = format!("{secs:+.1}");
+
+  if delta_ms > 0 {
+    ui.text_colored([0.70, 0.15, 0.15, 1.], text);
+  } else {
+    ui.text_colored([0.15, 0.70, 0.15, 1.], text);
+  }
 }

@@ -32,7 +32,7 @@ impl mlua::FromLua for AgentMarkerOverride {
     let priority = table.get::<Option<isize>>("priority")?.unwrap_or(0);
     let properties = table.get::<MaybeAgentMarkerProperties>("properties")?;
     let when = table.get::<Option<mlua::Function>>("when")?;
-    let when_source = when.as_ref().and_then(|func| get_source_code(func));
+    let when_source = when.as_ref().and_then(get_source_code);
 
     Ok(Self {
       channel,

@@ -84,22 +84,27 @@ impl SplitRun {
   }
 
   pub fn format_lua_segments(&self) -> String {
-    let lua_segments = self
-      .segments
-      .iter()
-      .map(|segment| segment.lua_format() + ",")
-      .collect::<Vec<_>>()
-      .join("\n");
-
     format!(
       indoc!(
         r#"
         segments = {{
-          {}
-        }}
-        "#
+        {}
+        }}"#
       ),
-      lua_segments
+      self
+        .segments
+        .iter()
+        .map(|segment| format!(
+          "{},",
+          segment
+            .lua_format()
+            .lines()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+        ))
+        .collect::<Vec<_>>()
+        .join("\n")
     )
   }
 

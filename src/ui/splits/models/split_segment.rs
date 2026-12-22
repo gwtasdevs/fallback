@@ -42,11 +42,16 @@ impl SplitSegment {
         {{
           name = "{name}",
           done = {done},
-        }}
-        "#
+        }}"#
       ),
       name = self.name,
-      done = self.done_source,
+      done = self
+        .done_source
+        .lines()
+        .enumerate()
+        .map(|(i, line)| format!("{indent}{line}", indent = if i > 0 { "  " } else { "" }))
+        .collect::<Vec<_>>()
+        .join("\n"),
     )
   }
 }
