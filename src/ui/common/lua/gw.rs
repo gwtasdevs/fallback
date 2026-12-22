@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::{
   gw::{Gw, models},
-  lua, lua_annotations, lua_enum, lua_func, read_ptr,
+  lua, lua_annotations, lua_consts, lua_enum, lua_func, read_ptr,
   ui::common::{
     lua::models::{
       self as lua_models,
@@ -15,7 +15,6 @@ use crate::{
 
 lua_enum!(models::agent::WeaponType, u8, "WeaponType");
 lua_enum!(models::chat::ChatTextChannel, u32, "Channel");
-lua_enum!(models::map::DoorId, u32, "Door");
 lua_enum!(models::map::InstanceType, u32, "InstanceType");
 lua_enum!(models::map::MapId, u32, "Map");
 lua_enum!(models::player::AttributeId, u8, "Attribute");
@@ -38,6 +37,63 @@ pub enum Range {
   Compass = 5020,
 }
 lua_enum!(Range, u32, "Range");
+
+lua_consts! {
+  Door = {
+    Urgoz = {
+      #[doc = "Life Drain"] Zone2 = 45420,
+      #[doc = "Levers"] Zone3 = 11692,
+      #[doc = "Bridge Wolves"] Zone4 = 54552,
+      #[doc = "More Wolves"] Zone5 = 1760,
+      #[doc = "Energy Drain"] Zone6 = 40330,
+      #[doc = "Exhaustion"] Zone7 = 60114,
+      #[doc = "Pillars"] Zone8 = 37191,
+      #[doc = "Blood Drinkers"] Zone9 = 35500,
+      #[doc = "Bridge"] Zone10 = 34278,
+      #[doc = "Urgoz 1"] Zone11 = 15529,
+    },
+    Deep = {
+      #[doc = "Room 1 completion opens Room 5."] Room1_first = 12669,
+      #[doc = "Room 1 completion opens Room 5."] Room1_second = 11692,
+      #[doc = "Room 2 completion opens Room 5."] Room2_first = 54552,
+      #[doc = "Room 2 completion opens Room 5."] Room2_second = 1760,
+      #[doc = "Room 3 completion opens Room 5."] Room3_first = 45425,
+      #[doc = "Room 3 completion opens Room 5."] Room3_second = 48290,
+      #[doc = "Room 4 completion opens Room 5."] Room4_first = 40330,
+      #[doc = "Room 4 completion opens Room 5."] Room4_second = 60114,
+      #[doc = "Room 5 completion opens Rooms 1, 2, 3, 4, and 6."] Room5 = 29594,
+      #[doc = "Room 6 completion opens Room 7."] Room6 = 49742,
+      #[doc = "Room 7 completion opens Room 8."] Room7 = 55680,
+      Room9 = 99887,
+      #[doc = "Always open. Use to start Room 11 when it comes into range."] Room11 = 28961,
+    },
+    DoA = {
+      Foundry_entrance_r1 = 39534,
+      Foundry_r1_r2 = 6356,
+      Foundry_r2_r3 = 45276,
+      Foundry_r3_r4 = 55421,
+      Foundry_r4_r5 = 49719,
+      Foundry_r5_bb = 45667,
+      Foundry_behind_bb = 1731,
+      City_entrance = 63939,
+      City_wall = 54727,
+      City_jadoth = 64556,
+      Veil_360_left = 13005,
+      Veil_360_middle = 11772,
+      Veil_360_right = 28851,
+      Veil_derv = 56510,
+      Veil_ranger = 4753,
+      Veil_trench_necro = 46650,
+      Veil_trench_mes = 29594,
+      Veil_trench_ele = 49742,
+      Veil_trench_monk = 55680,
+      Veil_trench_gloom = 28961,
+      Veil_to_gloom = 3,
+      Gloom_to_foundry = 17955,
+      #[doc = "Not really a door; has animation type 9 when closed."] Gloom_rift = 47069,
+    },
+  }
+}
 
 lua_func!(AgentPredicate, (agent: Agent) -> bool);
 lua_func!(ItemPredicate, (item: Item) -> bool);
@@ -200,6 +256,9 @@ lua!(|gw_api: Arc<Gw>| {
       },
     },
     map = {
+      is_door_open = async |door_id: u32| -> Result<bool> {
+        Ok(gw_api.map.is_door_open(door_id))
+      },
       get_instance_type = async || -> Result<models::map::InstanceType> {
         Ok(gw_api.map.get_instance_type())
       },

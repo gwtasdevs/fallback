@@ -4,7 +4,7 @@ inventory::collect!(LuaAnnotation);
 pub struct LuaAnnotationGetter(pub fn() -> String);
 inventory::collect!(LuaAnnotationGetter);
 
-pub struct LuaSetupGlobal(pub fn(&mut mlua::Table) -> mlua::Result<()>);
+pub struct LuaSetupGlobal(pub fn(&mlua::Lua, &mut mlua::Table) -> mlua::Result<()>);
 inventory::collect!(LuaSetupGlobal);
 
 pub trait LuaType {
@@ -47,6 +47,81 @@ lua_type!((), "nil");
 macro_rules! to_lua_type {
   ($t:ty) => {
     <$t as $crate::ui::common::lua::lua_macros::LuaType>::NAME
+  };
+}
+
+#[macro_export]
+macro_rules! lua_consts {
+  ($(#[doc = $root_doc:literal])? $name:ident = { $($entries:tt)* }) => {
+    inventory::submit! {
+      $crate::ui::common::lua::lua_macros::LuaAnnotationGetter(|| {
+        let mut annotations = String::new();
+        let class_name = stringify!($name).to_string();
+        $(annotations.push_str(concat!("---", $root_doc, "\n"));)?
+        annotations.push_str(&format!("---@class {}\n", class_name));
+        $crate::lua_consts!(@annotate_fields annotations class_name $($entries)*);
+        annotations.push_str(concat!(stringify!($name), " = nil\n\n"));
+        $crate::lua_consts!(@annotate_children annotations class_name $($entries)*);
+        annotations
+      })
+    }
+
+    inventory::submit! {
+      $crate::ui::common::lua::lua_macros::LuaSetupGlobal(|lua, globals| {
+        let table = lua.create_table()?;
+        $crate::lua_consts!(@populate lua table { $($entries)* });
+        globals.set(stringify!($name), table)
+      })
+    }
+  };
+  (@populate $lua:ident $parent:ident {}) => {};
+  (@populate $lua:ident $parent:ident $(#[doc = $doc:literal])? $key:ident = { $($nested:tt)* }, $($rest:tt)*) => {
+    let child = $lua.create_table()?;
+    $crate::lua_consts!(@populate $lua child { $($nested)* });
+    $parent.set(stringify!($key), child)?;
+    $crate::lua_consts!(@populate $lua $parent { $($rest)* });
+  };
+  (@populate $lua:ident $parent:ident $(#[doc = $doc:literal])? $key:ident = $value:literal, $($rest:tt)*) => {
+    $parent.set(stringify!($key), $value)?;
+    $crate::lua_consts!(@populate $lua $parent { $($rest)* });
+  };
+  (@populate $lua:ident $parent:ident { $($entries:tt)* }) => {
+    $crate::lua_consts!(@populate $lua $parent $($entries)*);
+  };
+
+  (@annotate $output:ident $class:ident [$($doc:literal)?] { $($entries:tt)* }) => {
+    $( $output.push_str(concat!("---", $doc, "\n")); )?
+    $output.push_str(&format!("---@class {}\n", $class));
+    $crate::lua_consts!(@annotate_fields $output $class $($entries)*);
+    $output.push('\n');
+    $crate::lua_consts!(@annotate_children $output $class $($entries)*);
+  };
+  (@annotate_fields $output:ident $class:ident) => {};
+  (@annotate_fields $output:ident $class:ident $(#[doc = $doc:literal])? $key:ident = { $($nested:tt)* }, $($rest:tt)*) => {
+    $output.push_str(&format!("---@field {} {}_{}\n", stringify!($key), $class, stringify!($key)));
+    $crate::lua_consts!(@annotate_fields $output $class $($rest)*);
+  };
+  (@annotate_fields $output:ident $class:ident #[doc = $doc:literal] $key:ident = $value:literal, $($rest:tt)*) => {
+    $output.push_str(&format!("---@field {} integer -- {}\n", stringify!($key), $doc));
+    $crate::lua_consts!(@annotate_fields $output $class $($rest)*);
+  };
+  (@annotate_fields $output:ident $class:ident $key:ident = $value:literal, $($rest:tt)*) => {
+    $output.push_str(&format!("---@field {} integer\n", stringify!($key)));
+    $crate::lua_consts!(@annotate_fields $output $class $($rest)*);
+  };
+  (@annotate_children $output:ident $class:ident) => {};
+  (@annotate_children $output:ident $class:ident #[doc = $doc:literal] $key:ident = { $($nested:tt)* }, $($rest:tt)*) => {
+    let child_class = format!("{}_{}", $class, stringify!($key));
+    $crate::lua_consts!(@annotate $output child_class [$doc] { $($nested)* });
+    $crate::lua_consts!(@annotate_children $output $class $($rest)*);
+  };
+  (@annotate_children $output:ident $class:ident $key:ident = { $($nested:tt)* }, $($rest:tt)*) => {
+    let child_class = format!("{}_{}", $class, stringify!($key));
+    $crate::lua_consts!(@annotate $output child_class [] { $($nested)* });
+    $crate::lua_consts!(@annotate_children $output $class $($rest)*);
+  };
+  (@annotate_children $output:ident $class:ident $(#[doc = $doc:literal])? $key:ident = $value:literal, $($rest:tt)*) => {
+    $crate::lua_consts!(@annotate_children $output $class $($rest)*);
   };
 }
 
@@ -95,7 +170,7 @@ macro_rules! lua_enum {
     }
 
     inventory::submit! {
-      $crate::ui::common::lua::lua_macros::LuaSetupGlobal(|globals| {
+      $crate::ui::common::lua::lua_macros::LuaSetupGlobal(|_lua, globals| {
         let table = <$name as strum::IntoEnumIterator>::iter()
           .map(|variant| (Into::<&str>::into(variant), variant as $ty))
           .collect::<std::collections::HashMap<_, _>>();
@@ -396,7 +471,7 @@ macro_rules! lua {
       let mut globals = lua.globals();
 
       for add_global in inventory::iter::<super::lua_macros::LuaSetupGlobal> {
-        add_global.0(&mut globals)?;
+        add_global.0(lua, &mut globals)?;
       }
 
       lua!(@root lua $root $root_ty $body);
