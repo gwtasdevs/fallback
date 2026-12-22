@@ -1,9 +1,12 @@
 use indoc::indoc;
 
+use crate::ui::common::lua::get_source_code;
+
 #[derive(Clone)]
 pub struct SplitSegment {
   pub name: String,
-  pub done: Option<mlua::Function>,
+  pub done: mlua::Function,
+  done_source: String,
 }
 
 impl mlua::FromLua for SplitSegment {
@@ -19,9 +22,14 @@ impl mlua::FromLua for SplitSegment {
       }
     };
 
+    let name = table.get("name")?;
+    let done = table.get::<mlua::Function>("done")?;
+    let done_source = get_source_code(&done).unwrap_or("nil".to_string());
+
     Ok(Self {
-      name: table.get("name")?,
-      done: table.get("done")?,
+      name,
+      done,
+      done_source,
     })
   }
 }
@@ -38,11 +46,7 @@ impl SplitSegment {
         "#
       ),
       name = self.name,
-      done = self
-        .done
-        .as_ref()
-        .and_then(|function| function.info().source)
-        .unwrap_or("nil".to_string()),
+      done = self.done_source,
     )
   }
 }

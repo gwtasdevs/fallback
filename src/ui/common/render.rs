@@ -5,6 +5,40 @@ use strum::IntoEnumIterator;
 
 use crate::ui::common::{Key, KeyMode};
 
+pub struct Animation {
+  pub start_position: f32,
+  pub total_distance: f32,
+  pub elapsed_ms: f32,
+  pub total_ms: f32,
+}
+
+impl Animation {
+  pub fn new(start_position: f32, target_position: f32) -> Self {
+    Self {
+      start_position,
+      total_distance: target_position - start_position,
+      elapsed_ms: 0.,
+      total_ms: 300.,
+    }
+  }
+
+  pub fn tick(&mut self, delta_time: f32) -> f32 {
+    self.elapsed_ms += delta_time * 1000.;
+    let progress = (self.elapsed_ms / self.total_ms).min(1.);
+    let eased = 1. - (1. - progress).powi(3); // cubic ease-out
+
+    let next_position = self.start_position + self.total_distance * eased;
+
+    log::debug!("Animation tick: {}ms {}", delta_time * 1000., next_position);
+
+    next_position
+  }
+
+  pub fn is_complete(&self) -> bool {
+    self.elapsed_ms >= self.total_ms
+  }
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct Hotkey {
   pub keys: Vec<Key>,

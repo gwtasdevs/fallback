@@ -1,10 +1,14 @@
 use hudhook::imgui::{self, TableColumnFlags, TableColumnSetup, TableFlags};
 use jiff::Timestamp;
+use std::time::Instant;
 
-use crate::ui::splits::{
-  config::{self, ComparisonDisplay},
-  format_time,
-  models::{SplitRun, history::History},
+use crate::ui::{
+  common::render,
+  splits::{
+    config::{self, ComparisonDisplay},
+    format_time,
+    models::{SplitRun, history::History},
+  },
 };
 
 pub struct Attempt {
@@ -16,13 +20,18 @@ pub struct Attempt {
   segment_comparison_display: ComparisonDisplay,
   run_time_comparisons: Vec<Option<u32>>,
   segment_comparisons: Vec<Option<u32>>,
-  current_segment_index: usize,
   /**
    * Tuple.0: Instance time in ms when the segment was completed.
    * Tuple.1: Duration of the segment in ms.
    * Tuple.2: Duration of the run up to completion of this segment in ms.
    */
   pub segment_times: Vec<(u32, u32, u32)>,
+  current_segment_index: usize,
+  last_rendered_segment_index: usize,
+
+  user_last_scroll_time: Option<Instant>,
+  last_scroll_y: f32,
+  scroll_animation: Option<render::Animation>,
 }
 
 impl Attempt {
@@ -37,8 +46,13 @@ impl Attempt {
       segment_comparison_display: ComparisonDisplay::Disabled,
       run_time_comparisons: vec![],
       segment_comparisons: vec![],
-      current_segment_index: 0,
       segment_times: vec![],
+      current_segment_index: 0,
+      last_rendered_segment_index: 0,
+
+      user_last_scroll_time: None,
+      last_scroll_y: 0.,
+      scroll_animation: None,
     }
   }
 
@@ -48,11 +62,7 @@ impl Attempt {
     }
 
     for i in self.current_segment_index..self.run.segments.len() {
-      let Some(done) = self.run.segments[i].done.as_ref() else {
-        log::error!("Split segment '{}' has no done function.", self.run.segments[i].name);
-        return;
-      };
-      match done.call::<bool>(()) {
+      match self.run.segments[i].done.call::<bool>(()) {
         Ok(true) => {
           self.current_segment_index = i + 1;
 
@@ -125,6 +135,42 @@ impl Attempt {
     let flags =
       TableFlags::BORDERS_INNER_H | TableFlags::ROW_BG | TableFlags::SIZING_STRETCH_PROP | TableFlags::SCROLL_Y;
     if let Some(_table_token) = ui.begin_table_with_flags("splits", column_count, flags) {
+      ui.table_setup_scroll_freeze(0, 1);
+
+      let should_auto_scroll = if let Some(auto_scroll_after) = config.auto_scroll_after {
+        if ui.scroll_y() != self.last_scroll_y {
+          // cancel any in-progress auto scrolling if the user scrolled manually.
+          log::debug!("animation cancelled");
+          self.scroll_animation = None;
+          self.user_last_scroll_time = Some(Instant::now());
+        }
+
+        if let Some(animation) = self.scroll_animation.as_mut() {
+          ui.set_scroll_y(animation.tick(ui.io().delta_time));
+
+          if animation.is_complete() {
+            log::debug!("animation complete");
+            self.scroll_animation = None;
+          }
+        }
+        self.last_scroll_y = ui.scroll_y();
+
+        match self.user_last_scroll_time {
+          None => self.current_segment_index != self.last_rendered_segment_index,
+          Some(last_scroll) => {
+            if last_scroll.elapsed().as_millis() >= auto_scroll_after as u128 {
+              self.user_last_scroll_time = None;
+              true
+            } else {
+              false
+            }
+          }
+        }
+      } else {
+        false
+      };
+      self.last_rendered_segment_index = self.current_segment_index;
+
       ui.table_setup_column_with(TableColumnSetup {
         name: "Segment",
         flags: TableColumnFlags::WIDTH_STRETCH,
@@ -159,6 +205,8 @@ impl Attempt {
         });
       }
 
+      ui.table_headers_row();
+
       for (i, segment) in self.run.segments.iter().enumerate() {
         ui.table_next_row();
 
@@ -192,6 +240,11 @@ impl Attempt {
             }
           }
         } else if i == self.current_segment_index && is_active {
+          if should_auto_scroll {
+            log::debug!("setup auto scroll {} {}", ui.scroll_y(), ui.cursor_pos()[1]);
+            self.scroll_animation = Some(render::Animation::new(ui.scroll_y(), ui.cursor_pos()[1]));
+          }
+
           let run_time = instance_time.saturating_sub(self.start_time);
 
           ui.table_next_column();

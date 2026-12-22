@@ -250,6 +250,7 @@ impl MarkerGroup {
           name,
           properties,
           when,
+          ..
         } => {
           if let Some(when) = when {
             match when.call::<bool>(agent_id) {

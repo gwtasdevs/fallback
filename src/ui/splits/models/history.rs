@@ -70,19 +70,23 @@ impl History {
   }
 
   pub fn add(&mut self, lua: String, splits: Vec<u32>) {
-    if self.runs.runs.is_empty() {
-      let run = Run {
-        timestamp: Timestamp::now(),
-        attempts: vec![],
-        lua,
-      };
-      self.runs.runs.push(run);
+    for run in self.runs.runs.iter_mut() {
+      if run.lua == lua {
+        run.attempts.push(Attempt {
+          timestamp: Timestamp::now(),
+          splits,
+        });
+        return;
+      }
     }
 
-    let runs = self.runs.runs.last_mut().unwrap();
-    runs.attempts.push(Attempt {
+    self.runs.runs.push(Run {
       timestamp: Timestamp::now(),
-      splits,
+      attempts: vec![Attempt {
+        timestamp: Timestamp::now(),
+        splits,
+      }],
+      lua,
     });
   }
 

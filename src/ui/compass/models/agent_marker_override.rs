@@ -1,7 +1,7 @@
 use anyhow::Result;
 use indoc::indoc;
 
-use crate::ui::compass::models::agent_marker_properties::AgentMarkerProperties;
+use crate::ui::{common::lua::get_source_code, compass::models::agent_marker_properties::AgentMarkerProperties};
 
 use super::agent_marker_properties::MaybeAgentMarkerProperties;
 
@@ -11,6 +11,7 @@ pub struct AgentMarkerOverride {
   pub priority: isize,
   pub properties: MaybeAgentMarkerProperties,
   pub when: Option<mlua::Function>,
+  pub when_source: Option<String>,
 }
 
 impl mlua::FromLua for AgentMarkerOverride {
@@ -31,6 +32,7 @@ impl mlua::FromLua for AgentMarkerOverride {
     let priority = table.get::<Option<isize>>("priority")?.unwrap_or(0);
     let properties = table.get::<MaybeAgentMarkerProperties>("properties")?;
     let when = table.get::<Option<mlua::Function>>("when")?;
+    let when_source = when.as_ref().and_then(|func| get_source_code(func));
 
     Ok(Self {
       channel,
@@ -38,6 +40,7 @@ impl mlua::FromLua for AgentMarkerOverride {
       priority,
       properties,
       when,
+      when_source,
     })
   }
 }
@@ -60,11 +63,7 @@ impl AgentMarkerOverride {
       name = format!(r#""{}""#, self.name),
       priority = self.priority,
       properties = self.properties.lua_format(),
-      when = self
-        .when
-        .as_ref()
-        .and_then(|when| when.info().source)
-        .unwrap_or("nil".to_string()),
+      when = self.when_source.as_deref().unwrap_or("nil"),
     )
   }
 
