@@ -5,6 +5,7 @@ use std::{
     Arc,
     atomic::{AtomicBool, Ordering},
   },
+  time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -87,6 +88,7 @@ type Modules = Vec<Box<dyn Module>>;
 pub struct RenderLoop {
   cancel_token: CancellationToken,
   pub config: Option<config::Config>,
+  config_unsaved_changes_since: Option<Instant>,
   pub api_message_receiver: Option<UnboundedReceiver<fb::ApiMessage>>,
 
   // The latest KeyState sender.
@@ -108,6 +110,7 @@ impl Default for RenderLoop {
     Self {
       cancel_token: CancellationToken::new(),
       config: None,
+      config_unsaved_changes_since: None,
       api_message_receiver: None,
       key_state_sender: None,
       key_state_sender_receiver: None,
@@ -377,7 +380,13 @@ impl ImguiRenderLoop for RenderLoop {
       }
 
       if config_changed {
+        self.config_unsaved_changes_since = Some(Instant::now());
+      } else if self
+        .config_unsaved_changes_since
+        .is_some_and(|since| since.elapsed() > Duration::from_secs(3))
+      {
         config.save();
+        self.config_unsaved_changes_since = None;
       }
     }
   }
