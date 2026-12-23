@@ -18,7 +18,12 @@ use crate::{
     Gw,
     models::map::{InstanceType, MapId},
   },
-  ui::{FontType, Module, config::Config, splits::models::attempt::Attempt},
+  ui::{
+    FontType, Module,
+    common::render,
+    config::Config,
+    splits::{config::ComparisonDisplay, models::attempt::Attempt},
+  },
   utils::CONFIG_PATH,
 };
 
@@ -53,9 +58,7 @@ impl Module for Splits {
 
     let instance_time = self.gw.map.get_instance_time();
 
-    if config.splits.instance_timer.enabled
-      && (self.gw.map.get_instance_type() == InstanceType::Explorable || !config.lock_windows)
-    {
+    if config.splits.instance_timer.enabled && self.gw.map.get_instance_type() != InstanceType::Loading {
       let border_size = 10.;
 
       let _color_tokens = ui.push_style_color(StyleColor::WindowBg, config.splits.instance_timer.fill_color);
@@ -64,13 +67,15 @@ impl Module for Splits {
         ui.push_style_var(StyleVar::WindowPadding([border_size, border_size])),
       ];
 
+      let height = config.splits.instance_timer.size;
       ui.window("##splits_instance_timer")
+        .always_auto_resize(config.lock_windows)
         .collapsible(false)
         .movable(!config.lock_windows)
         .position(config.splits.instance_timer.position, imgui::Condition::FirstUseEver)
         .resizable(!config.lock_windows)
         .scroll_bar(false)
-        .size(config.splits.instance_timer.size, imgui::Condition::FirstUseEver)
+        .size([height * 2., height], imgui::Condition::FirstUseEver)
         .title_bar(false)
         .build(|| {
           let current_position = ui.window_pos();
@@ -79,7 +84,7 @@ impl Module for Splits {
             config_changed = true;
           }
 
-          let current_size = ui.window_size();
+          let current_size = ui.window_size()[1];
           if current_size != config.splits.instance_timer.size {
             config.splits.instance_timer.size = current_size;
             config_changed = true;
@@ -87,13 +92,10 @@ impl Module for Splits {
 
           let font_id = ui.fonts().fonts()[FontType::SixtyFourPx as usize];
           let _font_token = ui.push_font(font_id);
-          let [_, height] = config.splits.instance_timer.size;
           let scale = (height - border_size * 2.) / 64.;
+          let text = format_time(instance_time, false);
           ui.set_window_font_scale(scale);
-          ui.text_colored(
-            config.splits.instance_timer.text_color,
-            format_time(instance_time, false),
-          );
+          ui.text_colored(config.splits.instance_timer.text_color, text);
         });
     }
 
@@ -156,10 +158,115 @@ impl Module for Splits {
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
     let mut config_changed = false;
 
-    if let Some(enabled) = self.runs.load().render(ui, true) {
-      config.splits.enabled = enabled;
-      config_changed = true;
-    }
+    config_changed |= render::settings(ui, "Splits", &mut config.splits.enabled, || {
+      if ui.checkbox("Enable instance timer", &mut config.splits.instance_timer.enabled) {
+        config_changed = true;
+      }
+
+      if config.splits.instance_timer.enabled {
+        if ui.color_edit4("Background color", &mut config.splits.instance_timer.fill_color) {
+          config_changed = true;
+        }
+        if ui.color_edit4("Text color", &mut config.splits.instance_timer.text_color) {
+          config_changed = true;
+        }
+      }
+
+      let mut auto_scroll = config.splits.auto_scroll_after.unwrap_or(0);
+      if ui.input_scalar("Auto scroll after", &mut auto_scroll).build() {
+        config.splits.auto_scroll_after = if auto_scroll > 0 { Some(auto_scroll) } else { None };
+        config_changed = true;
+      }
+      if ui.is_item_hovered() {
+        ui.tooltip_text("Auto scroll to the current split after this many ms of inactivity. Set to 0 to disable.");
+      }
+
+      let text = match config.splits.run_time_comparison {
+        ComparisonDisplay::Disabled => "Disabled",
+        ComparisonDisplay::All => "All",
+        ComparisonDisplay::OnlyBestAttempt => "Only Best Attempt",
+        ComparisonDisplay::OnlyCompleted => "Only Completed",
+      };
+      if let Some(_token) = ui.begin_combo("Run time deltas", text) {
+        if ui.selectable("Disabled") {
+          config.splits.run_time_comparison = ComparisonDisplay::Disabled;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Do not display the time delta between the current attempt and previous runs.");
+        }
+
+        if ui.selectable("All") {
+          config.splits.run_time_comparison = ComparisonDisplay::All;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare with the best time ever seen, including failed attempts.");
+        }
+
+        if ui.selectable("Only Completed") {
+          config.splits.run_time_comparison = ComparisonDisplay::OnlyCompleted;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare with the best time seen for a completed attempt. If there are no completed attempts, use runs with the most completed segments.");
+        }
+
+        if ui.selectable("Only Best Attempt") {
+          config.splits.run_time_comparison = ComparisonDisplay::OnlyBestAttempt;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare only with the attempt with the best overall completion time. If there are no completed attempts, use the run with the best time out of runs with the most completed segments.");
+        }
+      }
+
+      let text = match config.splits.segment_comparison {
+        ComparisonDisplay::Disabled => "Disabled",
+        ComparisonDisplay::All => "All",
+        ComparisonDisplay::OnlyBestAttempt => "Only Best Attempt",
+        ComparisonDisplay::OnlyCompleted => "Only Completed",
+      };
+      if let Some(_token) = ui.begin_combo("Segment times", text) {
+        if ui.selectable("Disabled") {
+          config.splits.run_time_comparison = ComparisonDisplay::Disabled;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text(
+            "Do not display the time for each split of the current attempt, or the delta with previous runs",
+          );
+        }
+
+        if ui.selectable("All") {
+          config.splits.run_time_comparison = ComparisonDisplay::All;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare with the best time ever seen, including failed attempts.");
+        }
+
+        if ui.selectable("Only Completed") {
+          config.splits.run_time_comparison = ComparisonDisplay::OnlyCompleted;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare with the best time seen for a completed attempt. If there are no completed attempts, use runs with the most completed segments.");
+        }
+
+        if ui.selectable("Only Best Attempt") {
+          config.splits.run_time_comparison = ComparisonDisplay::OnlyBestAttempt;
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text("Compare only with the attempt with the best overall completion time. If there are no completed attempts, use the run with the best time out of runs with the most completed segments.");
+        }
+      }
+
+      ui.separator();
+
+      self.runs.load().render(ui, true);
+    });
 
     config_changed
   }

@@ -56,6 +56,7 @@ impl Config {
           Some(config)
         } else {
           log::error!("Couldn't load '{:?}', invalid yaml.", path);
+          let _ = std::fs::rename(&path, path.with_added_extension("backup"));
           None
         }
       })

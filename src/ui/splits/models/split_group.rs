@@ -119,7 +119,33 @@ impl SplitGroup {
     })
   }
 
-  pub fn render(&self, ui: &imgui::Ui, is_root: bool) -> Option<bool> {
+  pub fn render(&self, ui: &imgui::Ui, is_root: bool) {
+    if is_root {
+      // ---------- child runs ----------
+      {
+        let _token = ui.push_id("runs");
+        for (index, run) in self.child_runs.iter().enumerate() {
+          let _id = ui.push_id_usize(index);
+          run.render(ui);
+        }
+      }
+
+      ui.spacing();
+      ui.group(|| ui.separator());
+      ui.spacing();
+
+      // ---------- child groups ----------
+      {
+        let _token = ui.push_id("groups");
+        for (index, group) in self.child_groups.iter().enumerate() {
+          let _id = ui.push_id_usize(index);
+          group.render(ui, false);
+        }
+      }
+
+      return;
+    }
+
     let mut enabled = None;
     let mut name = None;
 
@@ -163,19 +189,17 @@ impl SplitGroup {
     if let Some(_token) = tree {
       ui.indent();
 
-      if !is_root {
-        // ---------- name ----------
-        if let Some(_table) = ui.begin_table("name", 2) {
-          ui.table_next_row();
-          ui.table_next_column();
-          ui.text("Group Name:");
+      // ---------- name ----------
+      if let Some(_table) = ui.begin_table("name", 2) {
+        ui.table_next_row();
+        ui.table_next_column();
+        ui.text("Group Name:");
 
-          ui.table_next_column();
-          ui.set_next_item_width(-1.0);
-          let mut updated_name = self.name.clone();
-          if ui.input_text("##name", &mut updated_name).build() {
-            name = Some(updated_name);
-          }
+        ui.table_next_column();
+        ui.set_next_item_width(-1.0);
+        let mut updated_name = self.name.clone();
+        if ui.input_text("##name", &mut updated_name).build() {
+          name = Some(updated_name);
         }
       }
 
@@ -197,7 +221,7 @@ impl SplitGroup {
         let _token = ui.push_id("groups");
         for (index, group) in self.child_groups.iter().enumerate() {
           let _id = ui.push_id_usize(index);
-          let _ = group.render(ui, false);
+          group.render(ui, false);
         }
       }
 
@@ -212,8 +236,6 @@ impl SplitGroup {
         log::error!("Unable to save split group '{:?}': {}.", self.path, err);
       }
     }
-
-    enabled
   }
 
   fn update_on_disk(&self, enabled: bool, name: String) -> Result<()> {

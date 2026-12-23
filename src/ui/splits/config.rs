@@ -6,8 +6,7 @@ pub struct InstanceTimerConfig {
   pub enabled: bool,
   #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
   pub position: [f32; 2],
-  #[serde(serialize_with = "crate::ui::config::serialize_as_flow")]
-  pub size: [f32; 2],
+  pub size: f32,
   #[serde(with = "crate::ui::common::color")]
   pub fill_color: [f32; 4],
   #[serde(with = "crate::ui::common::color")]
@@ -19,14 +18,14 @@ impl Default for InstanceTimerConfig {
     Self {
       enabled: false,
       position: [0., 0.],
-      size: [100., 100.],
+      size: 100.,
       fill_color: [0., 0., 0., 0.5],
       text_color: [1., 1., 1., 1.],
     }
   }
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, strum::AsRefStr, strum::VariantArray)]
 pub enum ComparisonDisplay {
   /** Do not show this comparison. */
   Disabled,
