@@ -30,6 +30,7 @@ pub mod config;
 pub mod textures;
 
 const DELAY: Duration = Duration::from_millis(5000);
+const LUNAR_DELAY: Duration = Duration::from_millis(250);
 const OVERLAP: Duration = Duration::from_millis(1000);
 const OVERLAP_LONG: Duration = Duration::from_millis(1500);
 
@@ -263,10 +264,15 @@ impl Consumables {
   /// The `overlap` argument determines how close to timing out the consumable should be re-popped,
   /// which is useful to ensure that multi-effect consumables are used in preference to single-effect ones.
   fn should_use(&self, consumable_id: ConsumableId, overlap: Duration) -> bool {
+    let delay = if consumable_id == ConsumableId::LunarFortune {
+      LUNAR_DELAY
+    } else {
+      DELAY
+    };
     if self
       .last_used
       .get(&consumable_id)
-      .is_some_and(|last_used| last_used.elapsed() <= DELAY)
+      .is_some_and(|last_used| last_used.elapsed() <= delay)
     {
       return false;
     }

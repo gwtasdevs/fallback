@@ -150,10 +150,10 @@ impl Player {
   }
 
   pub fn get_effect_remaining_duration_by_skill_id(&self, skill_id: models::skill::SkillId) -> u32 {
-    self
-      .get_effect_durations(skill_id)
-      .last()
-      .map_or(0, |(remaining, _)| *remaining)
+    self.get_effect_durations(skill_id).last().map_or(
+      0,
+      |(remaining, duration)| if *duration == 0 { u32::MAX } else { *remaining },
+    )
   }
 
   pub fn get_buffs(&self) -> Option<Array<models::skill::Buff>> {
