@@ -99,58 +99,54 @@ impl Module for Splits {
         });
     }
 
-    ui.window("Splits")
-      .collapsed(config.splits.collapsed, imgui::Condition::FirstUseEver)
-      .position(config.splits.position, imgui::Condition::FirstUseEver)
-      .size(config.splits.size, imgui::Condition::FirstUseEver)
-      .movable(!config.lock_windows)
-      .resizable(!config.lock_windows)
-      .scroll_bar(false)
-      .build(|| {
-        let collapsed = ui.is_window_collapsed();
-        if collapsed != config.splits.collapsed {
-          config.splits.collapsed = collapsed;
-          config_changed = true;
-        }
-
-        let position = ui.window_pos();
-        if position != config.splits.position {
-          config.splits.position = position;
-
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+    if config.splits.splits_enabled {
+      ui.window("Splits")
+        .collapsed(config.splits.collapsed, imgui::Condition::FirstUseEver)
+        .position(config.splits.position, imgui::Condition::FirstUseEver)
+        .size(config.splits.size, imgui::Condition::FirstUseEver)
+        .movable(!config.lock_windows)
+        .resizable(!config.lock_windows)
+        .scroll_bar(false)
+        .build(|| {
+          let collapsed = ui.is_window_collapsed();
+          if collapsed != config.splits.collapsed {
+            config.splits.collapsed = collapsed;
             config_changed = true;
           }
-        }
 
-        let size = ui.window_size();
-        if size != config.splits.size {
-          config.splits.size = size;
-
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
+          let position = ui.window_pos();
+          if position != config.splits.position {
+            config.splits.position = position;
             config_changed = true;
           }
-        }
 
-        match self.gw.map.get_instance_type() {
-          InstanceType::Explorable => {
-            if let Ok(mut guard) = self.current_attempt.lock()
-              && let Some(current_attempt) = guard.as_mut()
-            {
-              current_attempt.update_current_segment(instance_time);
-              current_attempt.render(ui, &config.splits, instance_time, true);
-            }
+          let size = ui.window_size();
+          if size != config.splits.size {
+            config.splits.size = size;
+            config_changed = true;
           }
-          InstanceType::Outpost => {
-            if let Ok(mut guard) = self.current_attempt.lock()
-              && let Some(current_attempt) = guard.as_mut()
-            {
-              current_attempt.mark_complete();
-              current_attempt.render(ui, &config.splits, instance_time, false);
-            }
-          }
-          _ => {}
+        });
+    }
+
+    match self.gw.map.get_instance_type() {
+      InstanceType::Explorable => {
+        if let Ok(mut guard) = self.current_attempt.lock()
+          && let Some(current_attempt) = guard.as_mut()
+        {
+          current_attempt.update_current_segment(instance_time);
+          current_attempt.render(ui, &config.splits, instance_time, true);
         }
-      });
+      }
+      InstanceType::Outpost => {
+        if let Ok(mut guard) = self.current_attempt.lock()
+          && let Some(current_attempt) = guard.as_mut()
+        {
+          current_attempt.mark_complete();
+          current_attempt.render(ui, &config.splits, instance_time, false);
+        }
+      }
+      _ => {}
+    }
 
     config_changed
   }
@@ -170,6 +166,12 @@ impl Module for Splits {
         if ui.color_edit4("Text color", &mut config.splits.instance_timer.text_color) {
           config_changed = true;
         }
+      }
+
+      ui.separator();
+
+      if ui.checkbox("Enable splits window", &mut config.splits.splits_enabled) {
+        config_changed = true;
       }
 
       let mut auto_scroll = config.splits.auto_scroll_after.unwrap_or(0);
@@ -220,6 +222,9 @@ impl Module for Splits {
           ui.tooltip_text("Compare only with the attempt with the best overall completion time. If there are no completed attempts, use the run with the best time out of runs with the most completed segments.");
         }
       }
+      if ui.is_item_hovered() {
+        ui.tooltip_text("Compare the current with past attempts by the total run time when each segment completed.");
+      }
 
       let text = match config.splits.segment_comparison {
         ComparisonDisplay::Disabled => "Disabled",
@@ -262,8 +267,11 @@ impl Module for Splits {
           ui.tooltip_text("Compare only with the attempt with the best overall completion time. If there are no completed attempts, use the run with the best time out of runs with the most completed segments.");
         }
       }
+      if ui.is_item_hovered() {
+        ui.tooltip_text("Compare the current with past attempts by the time taken to complete each segment.");
+      }
 
-      ui.separator();
+      ui.text("Splits:");
 
       self.runs.load().render(ui, true);
     });

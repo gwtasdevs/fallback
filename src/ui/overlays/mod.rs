@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::Result;
-use hudhook::imgui::TextureId;
+use hudhook::imgui::{StyleColor, TextureId, TreeNodeFlags};
 
 use crate::{
   gw::{
@@ -197,24 +197,65 @@ impl Module for Overlay {
     let mut config_changed = false;
 
     config_changed |= render::settings(ui, "Overlays", &mut config.overlays.enabled, || {
-      if ui.checkbox("Skill cooldown", &mut config.overlays.skillbar.cooldown.enabled) {
-        config_changed = true;
+      let tree = {
+        let _token = ui.push_style_color(StyleColor::FrameBg, [1., 0., 0., 1.]);
+        ui.tree_node_config("Skillbar")
+          .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
+          .push()
+      };
+
+      if let Some(_token) = tree {
+        ui.indent();
+
+        if ui.checkbox(
+          "Enable skill cooldown overlays",
+          &mut config.overlays.skillbar.cooldown.enabled,
+        ) {
+          config_changed = true;
+        }
+
+        if ui.checkbox(
+          "Enable skill effect overlays",
+          &mut config.overlays.skillbar.effects.enabled,
+        ) {
+          config_changed = true;
+        }
+
+        if ui.checkbox("Flip skill effects", &mut config.overlays.skillbar.effects.flipped) {
+          config_changed = true;
+        }
+        if ui.is_item_hovered() {
+          ui.tooltip_text(
+            "Only applies when the skillbar is a single row or column. When true, skill effects will appear above the skillbar if it is a row, or to the left if it is a column.",
+          );
+        }
+
+        ui.unindent();
       }
 
-      if ui.checkbox("Skill effects", &mut config.overlays.skillbar.effects.enabled) {
-        config_changed = true;
-      }
+      let tree = {
+        let _token = ui.push_style_color(StyleColor::FrameBg, [1., 0., 0., 1.]);
+        ui.tree_node_config("Effects")
+          .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
+          .push()
+      };
 
-      if ui.checkbox(
-        "Flip skill effects position",
-        &mut config.overlays.skillbar.effects.flipped,
-      ) {
-        config_changed = true;
-      }
-      if ui.is_item_hovered() {
-        ui.tooltip_text(
-          "Only applies when the skillbar is a single row or column. When true, skill effects will appear above the skillbar if it is a row, or to the left if it is a column.",
-        );
+      if let Some(_token) = tree {
+        ui.indent();
+
+        if ui.checkbox("Enable effect overlays", &mut config.overlays.effects.enabled) {
+          config_changed = true;
+        }
+
+        if ui.color_edit4("Background color", &mut config.overlays.effects.fill_color) {
+          config_changed = true;
+        }
+
+        if ui.color_edit4("Text color", &mut config.overlays.effects.text_color) {
+          config_changed = true;
+        }
+
+        ui.unindent();
       }
     });
 

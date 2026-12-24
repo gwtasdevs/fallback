@@ -53,6 +53,7 @@ pub struct SplitsConfig {
   pub size: [f32; 2],
   pub collapsed: bool,
   pub instance_timer: InstanceTimerConfig,
+  pub splits_enabled: bool,
   pub auto_scroll_after: Option<u32>,
 
   /** Compare the current with past attempts by the total run time when each segment completed. */
@@ -70,6 +71,7 @@ impl Default for SplitsConfig {
       size: [300., 400.],
       collapsed: false,
       instance_timer: InstanceTimerConfig::default(),
+      splits_enabled: true,
       auto_scroll_after: Some(3000),
       run_time_comparison: ComparisonDisplay::OnlyBestAttempt,
       segment_comparison: ComparisonDisplay::All,

@@ -179,13 +179,13 @@ impl Module for Info {
         }
 
         let position = ui.window_pos();
-        if position != config.info.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
+        if position != config.info.position {
           config.info.position = position;
           config_changed = true;
         }
 
         let size = ui.window_size();
-        if size != config.info.size && !ui.is_mouse_down(imgui::MouseButton::Left) {
+        if size != config.info.size {
           config.info.size = size;
           config_changed = true;
         }

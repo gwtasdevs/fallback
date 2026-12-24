@@ -56,7 +56,7 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
         (#eq? @var_name "{}")
       )
     )
-  "#
+    "#
   );
 
   const TABLE_QUERY: &str = indoc!(
@@ -66,7 +66,7 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
       value: (_) @field_value
       (#any-of? @field_name {})
     )
-  "#
+    "#
   );
 
   let mut parser = Parser::new();
@@ -120,7 +120,10 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
       .unwrap_or("  ".to_string());
 
     let mut field_cursor = QueryCursor::new();
-    let mut field_matches = field_cursor.matches(&table_query, table_node, contents.as_bytes());
+    let mut field_matches =
+      field_cursor
+        .set_max_start_depth(Some(1))
+        .matches(&table_query, table_node, contents.as_bytes());
 
     while let Some(field_match) = field_matches.next() {
       let field_name_capture = field_match

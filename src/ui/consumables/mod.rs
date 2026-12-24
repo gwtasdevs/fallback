@@ -325,19 +325,14 @@ impl Module for Consumables {
         let position = ui.window_pos();
         if position != config.consumables.position {
           config.consumables.position = position;
-
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
-            config_changed = true;
-          }
+          config_changed = true;
         }
 
         let size = ui.window_size();
         if size != config.consumables.size {
           config.consumables.size = size;
 
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
-            config_changed = true;
-          }
+          config_changed = true;
         }
 
         let draw_list = ui.get_window_draw_list();

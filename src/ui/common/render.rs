@@ -354,3 +354,19 @@ pub fn settings(ui: &Ui, label: &str, enabled: &mut bool, f: impl FnOnce()) -> b
 
   config_changed
 }
+
+#[expect(unused)]
+pub fn enum_combo<T: Clone + PartialEq + std::convert::AsRef<str>>(
+  ui: &Ui,
+  label: impl AsRef<str>,
+  value: &mut T,
+  options: &[T],
+) -> bool {
+  let mut index = options.iter().position(|option| option == value).unwrap_or(0);
+  if ui.combo(label, &mut index, options, |option| option.as_ref().into()) {
+    *value = options[index].clone();
+    true
+  } else {
+    false
+  }
+}
