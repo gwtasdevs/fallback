@@ -50,3 +50,13 @@ pub struct InstanceLoadFilePacket {
 impl Packet for InstanceLoadFilePacket {
   const HEADER: usize = 0x196;
 }
+
+#[repr(C, packed)]
+pub struct DoAZoneCompletePacket {
+  pub header: usize,
+  pub message: [u16; 0x7a],
+}
+
+impl Packet for DoAZoneCompletePacket {
+  const HEADER: usize = 0x1b0;
+}

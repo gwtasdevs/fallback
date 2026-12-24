@@ -259,6 +259,18 @@ lua!(|gw_api: Arc<Gw>| {
       is_door_open = async |door_id: u32| -> Result<bool> {
         Ok(gw_api.map.is_door_open(door_id))
       },
+      is_doa_city_completed = async || -> Result<bool> {
+        Ok(gw_api.map.is_doa_city_completed())
+      },
+      is_doa_foundry_completed = async || -> Result<bool> {
+        Ok(gw_api.map.is_doa_foundry_completed())
+      },
+      is_doa_gloom_completed = async || -> Result<bool> {
+        Ok(gw_api.map.is_doa_gloom_completed())
+      },
+      is_doa_veil_completed = async || -> Result<bool> {
+        Ok(gw_api.map.is_doa_veil_completed())
+      },
       get_instance_type = async || -> Result<models::map::InstanceType> {
         Ok(gw_api.map.get_instance_type())
       },

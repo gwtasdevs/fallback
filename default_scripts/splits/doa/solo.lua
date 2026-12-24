@@ -23,7 +23,7 @@ split_run = {
     {
       name = "Darkness",
       done = function()
-        return gw.quest.is_doa_gloom_completed()
+        return gw.map.is_doa_gloom_completed()
       end,
     },
     {
@@ -47,7 +47,7 @@ split_run = {
     {
       name = "Room 5",
       done = function()
-        return gw.quest.is_doa_foundry_completed()
+        return gw.map.is_doa_foundry_completed()
       end,
     },
     {
@@ -90,7 +90,7 @@ split_run = {
     {
       name = "Inside City (right)",
       done = function()
-        return gw.quest.is_doa_city_completed()
+        return gw.map.is_doa_city_completed()
       end,
     },
     {
@@ -132,7 +132,7 @@ split_run = {
     {
       name = "Tendrils",
       done = function()
-        return gw.quest.is_doa_veil_completed()
+        return gw.map.is_doa_veil_completed()
       end,
     },
   },

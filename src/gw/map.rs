@@ -12,13 +12,21 @@ use crate::{
       self, Array,
       contexts::{PathingMap, PathingPoint, PathingTrapezoid},
       map::{AreaFlags, AreaInfo, InstanceInfo, InstanceType},
-      packet::{InstanceLoadFilePacket, Packet, StartMapObjectAnimationPacket},
+      packet::{DoAZoneCompletePacket, InstanceLoadFilePacket, Packet, StartMapObjectAnimationPacket},
       ui_message::MapLoadedUiMessage,
     },
     scan::Scanner,
   },
   parallel, pattern, read_ptr,
 };
+
+#[derive(Default)]
+struct DoAZoneStatus {
+  foundry: bool,
+  veil: bool,
+  gloom: bool,
+  city: bool,
+}
 
 pub struct Map {
   thread: Arc<crate::gw::thread::Thread>,
@@ -38,6 +46,7 @@ pub struct Map {
   map_travel_ui_message_id: usize,
   current_region_id_ptr: usize,
   door_status: Arc<RwLock<HashMap<u32, bool>>>,
+  doa_zone_status: Arc<RwLock<DoAZoneStatus>>,
   _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
 }
 
@@ -246,6 +255,38 @@ impl Map {
     }
   }
 
+  pub fn is_doa_city_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.city
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_foundry_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.foundry
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_gloom_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.gloom
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_veil_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.veil
+    } else {
+      false
+    }
+  }
+
   pub fn travel(&self, map_id: models::map::MapId) {
     self.travel_advanced(
       map_id,
@@ -301,12 +342,17 @@ pub fn init(
   ]?;
 
   let door_status = Arc::new(RwLock::new(HashMap::<u32, bool>::new()));
+  let doa_zone_status = Arc::new(RwLock::new(DoAZoneStatus::default()));
 
   let door_status_ref = door_status.clone();
+  let doa_zone_status_ref = doa_zone_status.clone();
   let load_instance_packet_hook_id =
     packet.register_packet_received_hook::<InstanceLoadFilePacket>(InstanceLoadFilePacket::HEADER, move |_| {
       if let Ok(mut door_status) = door_status_ref.write() {
         door_status.clear();
+      }
+      if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+        *doa_zone_status = DoAZoneStatus::default();
       }
 
       false
@@ -342,6 +388,37 @@ pub fn init(
     },
   );
 
+  let doa_zone_status_ref = doa_zone_status.clone();
+  let doa_zone_packet_hook_id =
+    packet.register_packet_received_hook::<DoAZoneCompletePacket>(DoAZoneCompletePacket::HEADER, move |packet| {
+      let packet = unsafe { packet.read_unaligned() };
+      match packet.message[1] {
+        0x273f => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.foundry = true;
+          }
+        }
+        0x2740 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.veil = true;
+          }
+        }
+        0x2741 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.gloom = true;
+          }
+        }
+        0x2742 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.city = true;
+          }
+        }
+        _ => {}
+      }
+
+      false
+    });
+
   Ok(Map {
     thread,
     ui,
@@ -353,9 +430,11 @@ pub fn init(
     map_travel_ui_message_id,
     current_region_id_ptr,
     door_status,
+    doa_zone_status,
     _cleanup: Some(Box::new(move || {
       packet.deregister_packet_received_hook(InstanceLoadFilePacket::HEADER, &load_instance_packet_hook_id);
       packet.deregister_packet_received_hook(StartMapObjectAnimationPacket::HEADER, &map_object_packet_hook_id);
+      packet.deregister_packet_received_hook(DoAZoneCompletePacket::HEADER, &doa_zone_packet_hook_id);
     })),
   })
 }
