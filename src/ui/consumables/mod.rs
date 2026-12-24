@@ -315,8 +315,8 @@ impl Module for Consumables {
       .resizable(!config.lock_windows)
       .build(|| {
         let collapsed = ui.is_window_collapsed();
-        if collapsed != config.splits.collapsed {
-          config.splits.collapsed = collapsed;
+        if collapsed != config.consumables.collapsed {
+          config.consumables.collapsed = collapsed;
           config_changed = true;
         }
 

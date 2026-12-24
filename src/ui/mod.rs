@@ -327,8 +327,8 @@ impl ImguiRenderLoop for RenderLoop {
         .resizable(!config.lock_windows)
         .build(|| {
           let collapsed = ui.is_window_collapsed();
-          if collapsed != config.splits.collapsed {
-            config.splits.collapsed = collapsed;
+          if collapsed != config.window.collapsed {
+            config.window.collapsed = collapsed;
             config_changed = true;
           }
 

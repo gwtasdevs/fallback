@@ -173,8 +173,8 @@ impl Module for Info {
       .resizable(!config.lock_windows)
       .build(|| {
         let collapsed = ui.is_window_collapsed();
-        if collapsed != config.splits.collapsed {
-          config.splits.collapsed = collapsed;
+        if collapsed != config.info.collapsed {
+          config.info.collapsed = collapsed;
           config_changed = true;
         }
 
