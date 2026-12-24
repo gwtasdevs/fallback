@@ -198,11 +198,11 @@ impl Module for Compass {
               ..
             } => {
               let position = transform(*x, *y);
-              let border_color = border_color.unwrap_or([0., 0., 0.]);
+              let border_color = border_color.unwrap_or([1., 1., 1.]);
               let border_opacity = border_opacity.unwrap_or(1.);
               let border_thickness = border_thickness.unwrap_or(1.);
-              let fill_color = fill_color.unwrap_or([0., 0., 0.]);
-              let fill_opacity = fill_opacity.unwrap_or(1.);
+              let fill_color = fill_color.unwrap_or([1., 1., 1.]);
+              let fill_opacity = fill_opacity.unwrap_or(0.);
 
               if fill_opacity > 0. {
                 draw_list
@@ -236,11 +236,11 @@ impl Module for Compass {
               ..
             } => {
               let points = points.iter().map(|(x, y)| transform(*x, *y)).collect::<Vec<_>>();
-              let border_color = border_color.unwrap_or([0., 0., 0.]);
+              let border_color = border_color.unwrap_or([1., 1., 1.]);
               let border_opacity = border_opacity.unwrap_or(1.);
               let border_thickness = border_thickness.unwrap_or(1.);
-              let fill_color = fill_color.unwrap_or([0., 0., 0.]);
-              let fill_opacity = fill_opacity.unwrap_or(1.);
+              let fill_color = fill_color.unwrap_or([1., 1., 1.]);
+              let fill_opacity = fill_opacity.unwrap_or(0.);
 
               if fill_opacity > 0. {
                 draw_list

@@ -103,7 +103,7 @@ fn get_annotations() -> Result<String> {
       ---@field border_opacity number? -- Default: 1.
       ---@field border_thickness number? -- Default: 1.
       ---@field fill_color number? -- Default: 0xFFFFFF.
-      ---@field fill_opacity number? -- Default: 1.
+      ---@field fill_opacity number? -- Default: 0.
       ---@field draw_on_terrain boolean? -- Default: false.
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
       ---@field when (fun(): boolean)?
@@ -116,7 +116,7 @@ fn get_annotations() -> Result<String> {
       ---@field border_opacity number? -- Default: 1.
       ---@field border_thickness number? -- Default: 1.
       ---@field fill_color number? -- Default: 0xFFFFFF.
-      ---@field fill_opacity number? -- Default: 1.
+      ---@field fill_opacity number? -- Default: 0.
       ---@field draw_on_terrain boolean? -- Default: false.
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
       ---@field when (fun(): boolean)?
