@@ -12,7 +12,11 @@ use hudhook::imgui::{StyleColor, TextureId, TreeNodeFlags};
 use crate::{
   gw::{
     Gw,
-    models::{skill::SkillType, ui::FrameState},
+    models::{
+      player::ProfessionId,
+      skill::{SkillId, SkillType},
+      ui::FrameState,
+    },
   },
   read_ptr,
   ui::{FontType, Module, common::render},
@@ -98,6 +102,7 @@ impl Module for Overlay {
         }
 
         let skills = unsafe { (&raw const (*skillbar).skills).read_unaligned() };
+        let has_shadow_form = skills.iter().any(|skill| { skill.skill_id } == SkillId::ShadowForm);
         for (i, skill) in skills.into_iter().enumerate() {
           let Some(skill_frame) = self.skill_frames[i].as_ref() else {
             continue;
@@ -111,14 +116,15 @@ impl Module for Overlay {
 
           if effects_config.enabled {
             let skill_data = self.gw.player.get_skill_data(skill.skill_id);
-            if read_ptr!(skill_data, .skill_type).is_none_or(|skill_type| skill_type == SkillType::Hex) {
-              continue;
-            }
+            let is_assassin_enchantment = read_ptr!(skill_data, .skill_type)
+              .is_none_or(|skill_type| skill_type != SkillType::Enchantment)
+              && read_ptr!(skill_data, .profession).is_none_or(|profession| profession != ProfessionId::Assassin);
 
             let gap = effects_config.gap;
             let offset = effects_config.offset;
             let size = effects_config.size;
 
+            let durations = self.gw.player.get_effect_durations(skill.skill_id);
             match (i, &self.skill_frames_layout, effects_config.flipped) {
               (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
                 // overlay sits below the skillbar
@@ -126,10 +132,23 @@ impl Module for Overlay {
                 let right = left + skill_frame.width - 1.;
                 let mut top = skill_frame.top + skill_frame.height + offset;
                 let mut bottom = top + size;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                  top += size + gap;
-                  bottom += size + gap;
+                if has_shadow_form && is_assassin_enchantment {
+                  for (remaining, duration) in durations {
+                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                    top += size + gap;
+                    bottom += size + gap;
+                  }
+                } else {
+                  if let Some((remaining, duration)) = durations.last() {
+                    Self::draw_skillbar_effects(
+                      ui,
+                      effects_config,
+                      [left, top],
+                      [right, bottom],
+                      *remaining,
+                      *duration,
+                    );
+                  }
                 }
               }
               (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
@@ -138,10 +157,23 @@ impl Module for Overlay {
                 let right = left + skill_frame.width - 1.;
                 let mut bottom = skill_frame.top - offset;
                 let mut top = bottom - size;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                  top -= size + gap;
-                  bottom -= size + gap;
+                if has_shadow_form && is_assassin_enchantment {
+                  for (remaining, duration) in durations {
+                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                    top -= size + gap;
+                    bottom -= size + gap;
+                  }
+                } else {
+                  if let Some((remaining, duration)) = durations.last() {
+                    Self::draw_skillbar_effects(
+                      ui,
+                      effects_config,
+                      [left, top],
+                      [right, bottom],
+                      *remaining,
+                      *duration,
+                    );
+                  }
                 }
               }
               (_, SkillFrameLayout::SingleColumn, false)
@@ -154,10 +186,23 @@ impl Module for Overlay {
                 let mut right = left + size;
                 let top = skill_frame.top + 1.;
                 let bottom = top + skill_frame.height - 1.;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                  left += size + gap;
-                  right += size + gap;
+                if has_shadow_form && is_assassin_enchantment {
+                  for (remaining, duration) in durations {
+                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                    left += size + gap;
+                    right += size + gap;
+                  }
+                } else {
+                  if let Some((remaining, duration)) = durations.last() {
+                    Self::draw_skillbar_effects(
+                      ui,
+                      effects_config,
+                      [left, top],
+                      [right, bottom],
+                      *remaining,
+                      *duration,
+                    );
+                  }
                 }
               }
               (_, SkillFrameLayout::SingleColumn, true) | (_, SkillFrameLayout::DoubleColumn, _) => {
@@ -166,10 +211,23 @@ impl Module for Overlay {
                 let mut left = right - size;
                 let top = skill_frame.top + 1.;
                 let bottom = top + skill_frame.height - 1.;
-                for (remaining, duration) in self.gw.player.get_effect_durations(skill.skill_id) {
-                  Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                  left -= size + gap;
-                  right -= size + gap;
+                if has_shadow_form && is_assassin_enchantment {
+                  for (remaining, duration) in durations {
+                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
+                    left -= size + gap;
+                    right -= size + gap;
+                  }
+                } else {
+                  if let Some((remaining, duration)) = durations.last() {
+                    Self::draw_skillbar_effects(
+                      ui,
+                      effects_config,
+                      [left, top],
+                      [right, bottom],
+                      *remaining,
+                      *duration,
+                    );
+                  }
                 }
               }
             }
