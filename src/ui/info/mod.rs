@@ -246,7 +246,7 @@ pub fn init(gw: Arc<Gw>, cancel_token: CancellationToken) -> Result<Info> {
           targeted_agent_ref.store(Arc::new(None));
         }
 
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
       }
     });
 

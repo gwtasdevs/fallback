@@ -1,6 +1,5 @@
 use std::{
   collections::HashMap,
-  ptr,
   sync::{Arc, Mutex},
 };
 
@@ -97,7 +96,7 @@ impl Ui {
       }
     }
 
-    ptr::null()
+    std::ptr::null()
   }
 
   pub fn try_clone_encoded_string(&self, encoded_string: *const u16) -> Option<Vec<u16>> {
@@ -108,9 +107,14 @@ impl Ui {
     let mut len = 0;
     while unsafe { encoded_string.add(len).read_unaligned() } != 0 {
       len += 1;
+
+      // do not try if the len is huge, in case gw returns garbage
+      if len > 10_000 {
+        break;
+      }
     }
 
-    if len == 0 {
+    if len == 0 || len > 10_000 {
       return None;
     }
 
@@ -131,6 +135,7 @@ impl Ui {
       let encoded_string_ref = encoded_string.clone();
       self.thread.fire_and_forget(move || {
         let data_ptr = Box::into_raw(Box::new((encoded_string.clone(), cache))) as usize;
+
         unsafe {
           func(
             encoded_string.as_ptr() as usize,
@@ -206,6 +211,7 @@ unsafe extern "cdecl" fn async_decode_string_callback(data_ptr: usize, decoded_s
     return;
   }
   let mut sender = unsafe { Box::from_raw(data_ptr) };
+
   if let Some(sender) = sender.take() {
     if !decoded_str_ptr.is_null() && decoded_str_ptr.is_aligned() {
       let mut len = 0;
@@ -242,9 +248,14 @@ unsafe extern "cdecl" fn async_decode_string_cache_callback(data_ptr: usize, dec
     let mut len = 0;
     while unsafe { decoded_str_ptr.add(len).read_unaligned() } != 0 {
       len += 1;
+
+      // do not try if the len is huge, in case gw returns garbage
+      if len > 10_000 {
+        break;
+      }
     }
 
-    if len > 0 {
+    if len > 0 && len < 10_000 {
       let slice = unsafe { std::slice::from_raw_parts(decoded_str_ptr, len) };
       cache.insert(encoded_string.clone(), Some(String::from_utf16_lossy(slice)));
     }
