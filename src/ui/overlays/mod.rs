@@ -16,6 +16,7 @@ use crate::{
   },
   read_ptr,
   ui::{FontType, Module, common::render},
+  utils::Cleanup,
 };
 
 pub mod config;
@@ -36,20 +37,12 @@ enum SkillFrameLayout {
 }
 
 pub struct Overlay {
-  gw: Arc<Gw>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
+  _cleanup: Cleanup,
 
+  gw: Arc<Gw>,
   skill_frames: [Option<SkillFrameInfo>; 8],
   skill_frames_dirty: Arc<AtomicBool>,
   skill_frames_layout: SkillFrameLayout,
-}
-
-impl Drop for Overlay {
-  fn drop(&mut self) {
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Module for Overlay {
@@ -444,12 +437,13 @@ pub fn init(gw: Arc<Gw>) -> Result<Overlay> {
     },
   );
 
+  let gw_ref = gw.clone();
   Ok(Overlay {
-    gw: gw.clone(),
-    _cleanup: Some(Box::new(move || {
-      gw.ui.deregister_send_ui_message_hook(&hook_id);
-    })),
+    _cleanup: Cleanup::new(move || {
+      gw_ref.ui.deregister_send_ui_message_hook(&hook_id);
+    }),
 
+    gw,
     skill_frames: [const { None }; 8],
     skill_frames_dirty,
     skill_frames_layout: SkillFrameLayout::SingleRow,

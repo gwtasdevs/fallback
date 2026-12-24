@@ -23,6 +23,7 @@ use crate::{
   },
   read_ptr,
   ui::{Module, common::render, config::Config},
+  utils::Cleanup,
 };
 
 pub mod config;
@@ -174,20 +175,11 @@ const fn is_outpost_consumable(consumable_id: ConsumableId) -> bool {
 }
 
 pub struct Consumables {
+  _cleanup: Cleanup,
+
   gw: Arc<Gw>,
   alcohol_level: Arc<AtomicU32>,
   last_used: HashMap<ConsumableId, Instant>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
-}
-
-impl Drop for Consumables {
-  fn drop(&mut self) {
-    log::debug!("Dropping Consumables");
-
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Consumables {
@@ -498,13 +490,13 @@ pub fn init(gw: Arc<Gw>) -> Result<Consumables> {
 
   let gw_ref = gw.clone();
   Ok(Consumables {
-    gw,
-    alcohol_level,
-    last_used: HashMap::new(),
-    _cleanup: Some(Box::new(move || {
+    _cleanup: Cleanup::new(move || {
       gw_ref
         .packet
         .deregister_packet_received_hook(PostProcessPacket::HEADER, &id);
-    })),
+    }),
+    gw,
+    alcohol_level,
+    last_used: HashMap::new(),
   })
 }

@@ -24,7 +24,7 @@ use crate::{
     config::Config,
     splits::{config::ComparisonDisplay, models::attempt::Attempt},
   },
-  utils::CONFIG_PATH,
+  utils::{CONFIG_PATH, Cleanup},
 };
 
 pub mod config;
@@ -32,20 +32,12 @@ pub mod models;
 
 pub struct Splits {
   // drop order is important here
+  _cleanup: Cleanup,
   _debouncer: Debouncer<RecommendedWatcher>,
   gw: Arc<Gw>,
   current_attempt: Arc<Mutex<Option<models::attempt::Attempt>>>,
   runs: Arc<ArcSwap<models::SplitGroup>>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
   _cancel_guard: DropGuard,
-}
-
-impl Drop for Splits {
-  fn drop(&mut self) {
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Module for Splits {
@@ -339,14 +331,15 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
     set.shutdown().await;
   });
 
+  let gw_ref = gw.clone();
   Ok(Splits {
+    _cleanup: Cleanup::new(move || {
+      gw_ref.ui.deregister_send_ui_message_hook(&on_map_changed_ui_hook_id);
+    }),
     _debouncer: debouncer,
-    gw: gw.clone(),
+    gw,
     current_attempt,
     runs,
-    _cleanup: Some(Box::new(move || {
-      gw.ui.deregister_send_ui_message_hook(&on_map_changed_ui_hook_id);
-    })),
     _cancel_guard,
   })
 }

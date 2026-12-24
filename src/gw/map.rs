@@ -18,6 +18,7 @@ use crate::{
     scan::Scanner,
   },
   parallel, pattern, read_ptr,
+  utils::Cleanup,
 };
 
 #[derive(Default)]
@@ -29,6 +30,8 @@ struct DoAZoneStatus {
 }
 
 pub struct Map {
+  _cleanup: Cleanup,
+
   thread: Arc<crate::gw::thread::Thread>,
   ui: Arc<crate::gw::ui::Ui>,
 
@@ -47,15 +50,6 @@ pub struct Map {
   current_region_id_ptr: usize,
   door_status: Arc<RwLock<HashMap<u32, bool>>>,
   doa_zone_status: Arc<RwLock<DoAZoneStatus>>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
-}
-
-impl Drop for Map {
-  fn drop(&mut self) {
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Map {
@@ -420,6 +414,12 @@ pub fn init(
     });
 
   Ok(Map {
+    _cleanup: Cleanup::new(move || {
+      packet.deregister_packet_received_hook(InstanceLoadFilePacket::HEADER, &load_instance_packet_hook_id);
+      packet.deregister_packet_received_hook(StartMapObjectAnimationPacket::HEADER, &map_object_packet_hook_id);
+      packet.deregister_packet_received_hook(DoAZoneCompletePacket::HEADER, &doa_zone_packet_hook_id);
+    }),
+
     thread,
     ui,
 
@@ -431,11 +431,6 @@ pub fn init(
     current_region_id_ptr,
     door_status,
     doa_zone_status,
-    _cleanup: Some(Box::new(move || {
-      packet.deregister_packet_received_hook(InstanceLoadFilePacket::HEADER, &load_instance_packet_hook_id);
-      packet.deregister_packet_received_hook(StartMapObjectAnimationPacket::HEADER, &map_object_packet_hook_id);
-      packet.deregister_packet_received_hook(DoAZoneCompletePacket::HEADER, &doa_zone_packet_hook_id);
-    })),
   })
 }
 
