@@ -323,6 +323,8 @@ impl ImguiRenderLoop for RenderLoop {
         .collapsed(config.window.collapsed, imgui::Condition::FirstUseEver)
         .position(config.window.position, imgui::Condition::FirstUseEver)
         .size(config.window.size, imgui::Condition::FirstUseEver)
+        .movable(!config.lock_windows)
+        .resizable(!config.lock_windows)
         .build(|| {
           let collapsed = ui.is_window_collapsed();
           if collapsed != config.splits.collapsed {

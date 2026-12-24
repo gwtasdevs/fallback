@@ -54,11 +54,16 @@ impl Module for Splits {
       return false;
     }
 
+    let instance_type = self.gw.map.get_instance_type();
+    if instance_type == InstanceType::Loading {
+      return false;
+    }
+
     let mut config_changed = false;
 
     let instance_time = self.gw.map.get_instance_time();
 
-    if config.splits.instance_timer.enabled && self.gw.map.get_instance_type() != InstanceType::Loading {
+    if config.splits.instance_timer.enabled {
       let border_size = 10.;
 
       let _color_tokens = ui.push_style_color(StyleColor::WindowBg, config.splits.instance_timer.fill_color);
@@ -125,27 +130,28 @@ impl Module for Splits {
             config.splits.size = size;
             config_changed = true;
           }
+
+          if let Ok(mut guard) = self.current_attempt.lock()
+            && let Some(current_attempt) = guard.as_mut()
+          {
+            current_attempt.render(
+              ui,
+              &config.splits,
+              instance_time,
+              instance_type == InstanceType::Explorable,
+            );
+          }
         });
     }
 
-    match self.gw.map.get_instance_type() {
-      InstanceType::Explorable => {
-        if let Ok(mut guard) = self.current_attempt.lock()
-          && let Some(current_attempt) = guard.as_mut()
-        {
-          current_attempt.update_current_segment(instance_time);
-          current_attempt.render(ui, &config.splits, instance_time, true);
-        }
+    if let Ok(mut guard) = self.current_attempt.lock()
+      && let Some(current_attempt) = guard.as_mut()
+    {
+      if instance_type == InstanceType::Explorable {
+        current_attempt.update_current_segment(instance_time);
+      } else {
+        current_attempt.mark_complete();
       }
-      InstanceType::Outpost => {
-        if let Ok(mut guard) = self.current_attempt.lock()
-          && let Some(current_attempt) = guard.as_mut()
-        {
-          current_attempt.mark_complete();
-          current_attempt.render(ui, &config.splits, instance_time, false);
-        }
-      }
-      _ => {}
     }
 
     config_changed

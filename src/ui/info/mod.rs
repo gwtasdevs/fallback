@@ -9,7 +9,7 @@ use crate::{
   fb::ApiMessage,
   gw::{
     Gw,
-    models::{self, agent::into_agent},
+    models::{self, agent::into_agent, map::InstanceType},
   },
   ui::{
     Module,
@@ -159,7 +159,7 @@ impl Info {
 
 impl Module for Info {
   fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.info.enabled {
+    if !config.info.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 

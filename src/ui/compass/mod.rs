@@ -14,7 +14,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
   fb::{ApiMessage, compass::CompassApiMessage},
-  gw::Gw,
+  gw::{Gw, models::map::InstanceType},
   ui::{Module, common::render, config::Config},
   utils::CONFIG_PATH,
 };
@@ -42,7 +42,7 @@ pub struct Compass {
 
 impl Module for Compass {
   fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.compass.enabled {
+    if !config.compass.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 

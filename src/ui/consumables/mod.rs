@@ -303,7 +303,7 @@ impl Consumables {
 
 impl Module for Consumables {
   fn render(&mut self, ui: &hudhook::imgui::Ui, textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.consumables.enabled {
+    if !config.consumables.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 
