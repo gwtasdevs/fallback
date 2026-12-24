@@ -110,6 +110,7 @@ impl Module for Overlay {
 
           if cooldown_config.enabled
             && let Some(cooldown) = self.gw.player.get_skill_cooldown(skill.skill_id)
+            && cooldown > 0
           {
             Self::draw_skillbar_cooldown(ui, cooldown_config, skill_frame, cooldown);
           }

@@ -84,7 +84,7 @@ impl Player {
           if skill.recharged_timestamp > now {
             return Some(skill.recharged_timestamp.wrapping_sub(now));
           } else {
-            return None;
+            return Some(0);
           }
         }
       }
