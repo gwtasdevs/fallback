@@ -166,7 +166,7 @@ impl Module for Compass {
                     transform(xtr, yt),
                     transform(xtl, yt),
                   ],
-                  [1., 1., 1., 1.], // TODO: from config
+                  config.compass.background_color,
                 )
                 .filled(true)
                 .build();
@@ -425,9 +425,14 @@ impl Module for Compass {
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    render::settings(ui, "Compass", &mut config.compass.enabled, || {
-      ui.text("No settings available.");
-    })
+    let mut config_updated = false;
+    config_updated |= render::settings(ui, "Compass", &mut config.compass.enabled, || {
+      if ui.color_edit4("Background color", &mut config.compass.background_color) {
+        config_updated = true;
+      }
+    });
+
+    config_updated
   }
 
   fn process_api_messages(&mut self, config: &mut Config, messages: &[ApiMessage]) -> bool {
