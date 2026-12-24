@@ -1,4 +1,8 @@
-use std::{ptr::null, sync::Arc};
+use std::{
+  collections::HashMap,
+  ptr::null,
+  sync::{Arc, RwLock},
+};
 
 use anyhow::{Context, Result};
 
@@ -8,14 +12,26 @@ use crate::{
       self, Array,
       contexts::{PathingMap, PathingPoint, PathingTrapezoid},
       map::{AreaFlags, AreaInfo, InstanceInfo, InstanceType},
+      packet::{DoAZoneCompletePacket, InstanceLoadFilePacket, Packet, StartMapObjectAnimationPacket},
       ui_message::MapLoadedUiMessage,
     },
     scan::Scanner,
   },
   parallel, pattern, read_ptr,
+  utils::Cleanup,
 };
 
+#[derive(Default)]
+struct DoAZoneStatus {
+  foundry: bool,
+  veil: bool,
+  gloom: bool,
+  city: bool,
+}
+
 pub struct Map {
+  _cleanup: Cleanup,
+
   thread: Arc<crate::gw::thread::Thread>,
   ui: Arc<crate::gw::ui::Ui>,
 
@@ -32,6 +48,8 @@ pub struct Map {
   map_loaded_ui_message_id: usize,
   map_travel_ui_message_id: usize,
   current_region_id_ptr: usize,
+  door_status: Arc<RwLock<HashMap<u32, bool>>>,
+  doa_zone_status: Arc<RwLock<DoAZoneStatus>>,
 }
 
 impl Map {
@@ -53,7 +71,7 @@ impl Map {
             continue;
           }
 
-          if Self::point_in_trapezoid(start.0, start.1, trapezoid) {
+          if Self::is_point_in_trapezoid(start.0, start.1, trapezoid) {
             start_point = Some(PathingPoint {
               x: start.0,
               y: start.1,
@@ -61,7 +79,7 @@ impl Map {
               trapezoid,
             });
           }
-          if Self::point_in_trapezoid(end.0, end.1, trapezoid) {
+          if Self::is_point_in_trapezoid(end.0, end.1, trapezoid) {
             end_point = Some(PathingPoint {
               x: end.0,
               y: end.1,
@@ -122,7 +140,7 @@ impl Map {
     }
   }
 
-  fn point_in_trapezoid(x: f32, y: f32, trapezoid: *const PathingTrapezoid) -> bool {
+  fn is_point_in_trapezoid(x: f32, y: f32, trapezoid: *const PathingTrapezoid) -> bool {
     if trapezoid.is_null() {
       return false;
     }
@@ -171,11 +189,24 @@ impl Map {
     intersects_r ^ intersects_l
   }
 
+  pub async fn wait_until_map_loaded(&self) {
+    while self.get_instance_type() == InstanceType::Loading
+      || self.get_instance_time() == 0
+      || read_ptr!(self.thread.get_game_context(), .party.player_party.party_id).is_none()
+    {
+      tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+  }
+
   pub fn get_instance_type(&self) -> InstanceType {
     read_ptr!(self.instance_info_ptr as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading)
   }
 
-  pub fn get_map_id(&self) -> Option<models::map::Map> {
+  pub fn get_instance_time(&self) -> u32 {
+    read_ptr!(self.thread.get_game_context(), .agent.instance_timer).unwrap_or(0)
+  }
+
+  pub fn get_map_id(&self) -> Option<models::map::MapId> {
     read_ptr!(self.thread.get_game_context(), .character.current_map_id)
   }
 
@@ -187,7 +218,7 @@ impl Map {
     unsafe { (self.current_region_id_ptr as *const u32).read_unaligned() }
   }
 
-  pub fn get_area_info(&self, map_id: models::map::Map) -> *const AreaInfo {
+  pub fn get_area_info(&self, map_id: models::map::MapId) -> *const AreaInfo {
     let ptr = self.area_info_ptr as *const AreaInfo;
     if ptr.is_null() {
       return ptr;
@@ -196,7 +227,7 @@ impl Map {
     unsafe { ptr.add(map_id as usize) }
   }
 
-  pub fn get_is_pvp_map(&self, map_id: models::map::Map) -> bool {
+  pub fn get_is_pvp_map(&self, map_id: models::map::MapId) -> bool {
     let area_info = self.get_area_info(map_id);
     if area_info.is_null() {
       return false;
@@ -210,7 +241,47 @@ impl Map {
     read_ptr!(self.thread.get_game_context(), .map.map_boundary.pathing_maps_container.pathing_maps)
   }
 
-  pub fn travel(&self, map_id: models::map::Map) {
+  pub fn is_door_open(&self, door_id: u32) -> bool {
+    if let Ok(door_status) = self.door_status.read() {
+      door_status.get(&door_id).copied().unwrap_or(false)
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_city_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.city
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_foundry_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.foundry
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_gloom_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.gloom
+    } else {
+      false
+    }
+  }
+
+  pub fn is_doa_veil_completed(&self) -> bool {
+    if let Ok(doa_zone_status) = self.doa_zone_status.read() {
+      doa_zone_status.veil
+    } else {
+      false
+    }
+  }
+
+  pub fn travel(&self, map_id: models::map::MapId) {
     self.travel_advanced(
       map_id,
       self.get_current_region_id(),
@@ -219,7 +290,7 @@ impl Map {
     );
   }
 
-  pub fn travel_advanced(&self, map_id: models::map::Map, region: u32, language: u32, district: u32) {
+  pub fn travel_advanced(&self, map_id: models::map::MapId, region: u32, language: u32, district: u32) {
     let message = models::ui_message::MapTravelUiMessage {
       map_id,
       region,
@@ -241,7 +312,12 @@ impl Map {
   }
 }
 
-pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<crate::gw::ui::Ui>) -> Result<Map> {
+pub fn init(
+  scanner: &Scanner,
+  packet: Arc<crate::gw::packet::Packet>,
+  thread: Arc<crate::gw::thread::Thread>,
+  ui: Arc<crate::gw::ui::Ui>,
+) -> Result<Map> {
   let (
     instance_info_ptr,
     map_loaded_ui_message_id,
@@ -259,7 +335,91 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     || find_current_region_id_ptr(scanner).context("Could not find current_region_id pointer."),
   ]?;
 
+  let door_status = Arc::new(RwLock::new(HashMap::<u32, bool>::new()));
+  let doa_zone_status = Arc::new(RwLock::new(DoAZoneStatus::default()));
+
+  let door_status_ref = door_status.clone();
+  let doa_zone_status_ref = doa_zone_status.clone();
+  let load_instance_packet_hook_id =
+    packet.register_packet_received_hook::<InstanceLoadFilePacket>(InstanceLoadFilePacket::HEADER, move |_| {
+      if let Ok(mut door_status) = door_status_ref.write() {
+        door_status.clear();
+      }
+      if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+        *doa_zone_status = DoAZoneStatus::default();
+      }
+
+      false
+    });
+
+  let door_status_ref = door_status.clone();
+  let instance_info_ptr_ref = instance_info_ptr;
+  let map_object_packet_hook_id = packet.register_packet_received_hook::<StartMapObjectAnimationPacket>(
+    StartMapObjectAnimationPacket::HEADER,
+    move |packet| {
+      let packet = unsafe { packet.read_unaligned() };
+
+      let instance_type =
+        read_ptr!(instance_info_ptr_ref as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading);
+
+      if instance_type == InstanceType::Explorable && packet.animation_stage == 2 {
+        match packet.animation_type {
+          16 => {
+            if let Ok(mut door_status) = door_status_ref.write() {
+              door_status.insert(packet.object_id, true);
+            }
+          }
+          3 | 9 => {
+            if let Ok(mut door_status) = door_status_ref.write() {
+              door_status.insert(packet.object_id, false);
+            }
+          }
+          _ => {}
+        }
+      }
+
+      false
+    },
+  );
+
+  let doa_zone_status_ref = doa_zone_status.clone();
+  let doa_zone_packet_hook_id =
+    packet.register_packet_received_hook::<DoAZoneCompletePacket>(DoAZoneCompletePacket::HEADER, move |packet| {
+      let packet = unsafe { packet.read_unaligned() };
+      match packet.message[1] {
+        0x273f => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.foundry = true;
+          }
+        }
+        0x2740 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.veil = true;
+          }
+        }
+        0x2741 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.gloom = true;
+          }
+        }
+        0x2742 => {
+          if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
+            doa_zone_status.city = true;
+          }
+        }
+        _ => {}
+      }
+
+      false
+    });
+
   Ok(Map {
+    _cleanup: Cleanup::new(move || {
+      packet.deregister_packet_received_hook(InstanceLoadFilePacket::HEADER, &load_instance_packet_hook_id);
+      packet.deregister_packet_received_hook(StartMapObjectAnimationPacket::HEADER, &map_object_packet_hook_id);
+      packet.deregister_packet_received_hook(DoAZoneCompletePacket::HEADER, &doa_zone_packet_hook_id);
+    }),
+
     thread,
     ui,
 
@@ -269,6 +429,8 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     map_loaded_ui_message_id,
     map_travel_ui_message_id,
     current_region_id_ptr,
+    door_status,
+    doa_zone_status,
   })
 }
 

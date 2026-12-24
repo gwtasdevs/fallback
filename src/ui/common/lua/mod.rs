@@ -56,7 +56,7 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
         (#eq? @var_name "{}")
       )
     )
-  "#
+    "#
   );
 
   const TABLE_QUERY: &str = indoc!(
@@ -66,7 +66,7 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
       value: (_) @field_value
       (#any-of? @field_name {})
     )
-  "#
+    "#
   );
 
   let mut parser = Parser::new();
@@ -120,7 +120,10 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
       .unwrap_or("  ".to_string());
 
     let mut field_cursor = QueryCursor::new();
-    let mut field_matches = field_cursor.matches(&table_query, table_node, contents.as_bytes());
+    let mut field_matches =
+      field_cursor
+        .set_max_start_depth(Some(1))
+        .matches(&table_query, table_node, contents.as_bytes());
 
     while let Some(field_match) = field_matches.next() {
       let field_name_capture = field_match
@@ -180,6 +183,51 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
   }
 
   Ok(contents)
+}
+
+pub fn get_source_code(func: &mlua::Function) -> Option<String> {
+  let info = func.info();
+  if let (Some(src), Some(start), Some(end)) = (info.source, info.line_defined, info.last_line_defined)
+    && let Some(path) = src.strip_prefix('@')
+    && let Ok(file_text) = std::fs::read_to_string(path)
+  {
+    let mut lines = file_text
+      .lines()
+      .skip(start.saturating_sub(1))
+      .take(end - start + 1)
+      .collect::<Vec<_>>();
+
+    if let Some(first_line) = lines.first_mut() {
+      // remove anything that comes before "function"
+      if let Some(start_pos) = first_line.find("function(")
+        && let Some((_, remaining)) = first_line.split_at_checked(start_pos)
+      {
+        *first_line = remaining;
+      }
+    }
+
+    if let Some(end_line) = lines.last_mut()
+      && let Some(indent_pos) = end_line.find("end")
+    {
+      // remove anything that comes after "end" e.g. commas or comments
+      if let Some((line, _)) = end_line.split_at_checked(indent_pos + 3) {
+        *end_line = line;
+      }
+
+      // remove the whitespace indentation
+      for line in lines.iter_mut().skip(1) {
+        if let Some((whitespace, remaining)) = line.split_at_checked(indent_pos)
+          && whitespace.trim().is_empty()
+        {
+          *line = remaining;
+        }
+      }
+    }
+
+    return Some(lines.join("\n"));
+  }
+
+  None
 }
 
 fn format_update(update: String, indentation: &str) -> String {

@@ -1,4 +1,4 @@
-use crate::gw::models::{chat::ChatChannel, map::Map, skill::SkillId};
+use crate::gw::models::{chat::ChatChannel, map::MapId, skill::SkillId};
 
 #[repr(C, packed)]
 pub struct ChatUiMessage {
@@ -77,7 +77,7 @@ pub struct MapLoadedUiMessage {}
 
 #[repr(C, packed)]
 pub struct MapTravelUiMessage {
-  /* +000 */ pub map_id: Map,
+  /* +000 */ pub map_id: MapId,
   /* +004 */ pub region: u32,
   /* +008 */ pub language: u32,
   /* +00c */ pub district: u32,

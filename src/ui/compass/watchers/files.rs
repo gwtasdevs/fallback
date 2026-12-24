@@ -8,7 +8,7 @@ use super::super::models::marker_group::MarkerGroup;
 
 pub async fn watch_files(
   markers_root: Arc<ArcSwap<MarkerGroup>>,
-  lua: Arc<mlua::Lua>,
+  lua: mlua::Lua,
   mut on_file_events: UnboundedReceiver<DebouncedEventBatch>,
 ) {
   log::debug!("watching for file changes");

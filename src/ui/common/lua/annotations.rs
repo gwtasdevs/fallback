@@ -103,7 +103,7 @@ fn get_annotations() -> Result<String> {
       ---@field border_opacity number? -- Default: 1.
       ---@field border_thickness number? -- Default: 1.
       ---@field fill_color number? -- Default: 0xFFFFFF.
-      ---@field fill_opacity number? -- Default: 1.
+      ---@field fill_opacity number? -- Default: 0.
       ---@field draw_on_terrain boolean? -- Default: false.
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
       ---@field when (fun(): boolean)?
@@ -116,10 +116,27 @@ fn get_annotations() -> Result<String> {
       ---@field border_opacity number? -- Default: 1.
       ---@field border_thickness number? -- Default: 1.
       ---@field fill_color number? -- Default: 0xFFFFFF.
-      ---@field fill_opacity number? -- Default: 1.
+      ---@field fill_opacity number? -- Default: 0.
       ---@field draw_on_terrain boolean? -- Default: false.
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
       ---@field when (fun(): boolean)?
+
+      ---@class SplitSegment
+      ---@field name string -- Name of the segment.
+      ---@field done fun(): boolean -- A function that determines when this segment is complete.
+
+      ---@class SplitRun
+      ---@field enabled boolean? -- Default: true.
+      ---@field name string? -- Name of the run. Default: the filename.
+      ---@field segments SplitSegment[] -- The list of segments.
+      ---@field when fun(): boolean -- A function that determines when this run should activate.
+      split_run = nil
+
+      ---@class SplitGroup
+      ---@field enabled boolean? -- Default: true.
+      ---@field name string? -- Name of the group. Default: the folder name.
+      ---@field when (fun(): boolean)? -- A function that determines when any splits within the group should be allowed to run.
+      split_group = nil
 
     ")
   );

@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use hudhook::imgui::{self, TextureId, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId};
 
 use crate::{
   fb::{ApiMessage, consumables::ConsumablesApiMessage, models::ConsumableId},
@@ -23,12 +23,14 @@ use crate::{
   },
   read_ptr,
   ui::{Module, common::render, config::Config},
+  utils::Cleanup,
 };
 
 pub mod config;
 pub mod textures;
 
 const DELAY: Duration = Duration::from_millis(5000);
+const LUNAR_DELAY: Duration = Duration::from_millis(250);
 const OVERLAP: Duration = Duration::from_millis(1000);
 const OVERLAP_LONG: Duration = Duration::from_millis(1500);
 
@@ -174,20 +176,11 @@ const fn is_outpost_consumable(consumable_id: ConsumableId) -> bool {
 }
 
 pub struct Consumables {
+  _cleanup: Cleanup,
+
   gw: Arc<Gw>,
   alcohol_level: Arc<AtomicU32>,
   last_used: HashMap<ConsumableId, Instant>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
-}
-
-impl Drop for Consumables {
-  fn drop(&mut self) {
-    log::debug!("Dropping Consumables");
-
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Consumables {
@@ -271,10 +264,15 @@ impl Consumables {
   /// The `overlap` argument determines how close to timing out the consumable should be re-popped,
   /// which is useful to ensure that multi-effect consumables are used in preference to single-effect ones.
   fn should_use(&self, consumable_id: ConsumableId, overlap: Duration) -> bool {
+    let delay = if consumable_id == ConsumableId::LunarFortune {
+      LUNAR_DELAY
+    } else {
+      DELAY
+    };
     if self
       .last_used
       .get(&consumable_id)
-      .is_some_and(|last_used| last_used.elapsed() <= DELAY)
+      .is_some_and(|last_used| last_used.elapsed() <= delay)
     {
       return false;
     }
@@ -303,7 +301,7 @@ impl Consumables {
 
 impl Module for Consumables {
   fn render(&mut self, ui: &hudhook::imgui::Ui, textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.consumables.enabled {
+    if !config.consumables.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 
@@ -316,22 +314,23 @@ impl Module for Consumables {
       .movable(!config.lock_windows)
       .resizable(!config.lock_windows)
       .build(|| {
-        let pos = ui.window_pos();
-        if pos != config.consumables.position {
-          config.consumables.position = pos;
+        let collapsed = ui.is_window_collapsed();
+        if collapsed != config.consumables.collapsed {
+          config.consumables.collapsed = collapsed;
+          config_changed = true;
+        }
 
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
-            config_changed = true;
-          }
+        let position = ui.window_pos();
+        if position != config.consumables.position {
+          config.consumables.position = position;
+          config_changed = true;
         }
 
         let size = ui.window_size();
         if size != config.consumables.size {
           config.consumables.size = size;
 
-          if !ui.is_mouse_down(imgui::MouseButton::Left) {
-            config_changed = true;
-          }
+          config_changed = true;
         }
 
         let draw_list = ui.get_window_draw_list();
@@ -406,46 +405,13 @@ impl Module for Consumables {
   ) -> bool {
     let mut config_changed = false;
 
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.consumables.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.consumables.enabled {
-        "Disable consumables"
-      } else {
-        "Enable consumables"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Consumables")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
-        .push()
-    };
-
-    if let Some(_token) = tree {
-      ui.indent();
-
+    config_changed |= render::settings(ui, "Consumables", &mut config.consumables.enabled, || {
       let mut icon_size = config.consumables.icon_size as i32;
       if ui.slider("Icon Size", 6, 128, &mut icon_size) {
         config.consumables.icon_size = icon_size as f32;
         config_changed = true;
       }
-
-      ui.unindent();
-    }
+    });
 
     config_changed
   }
@@ -530,13 +496,13 @@ pub fn init(gw: Arc<Gw>) -> Result<Consumables> {
 
   let gw_ref = gw.clone();
   Ok(Consumables {
-    gw,
-    alcohol_level,
-    last_used: HashMap::new(),
-    _cleanup: Some(Box::new(move || {
+    _cleanup: Cleanup::new(move || {
       gw_ref
         .packet
         .deregister_packet_received_hook(PostProcessPacket::HEADER, &id);
-    })),
+    }),
+    gw,
+    alcohol_level,
+    last_used: HashMap::new(),
   })
 }

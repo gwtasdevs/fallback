@@ -7,7 +7,7 @@ pub(super) fn serialize_as_flow<S: serde::Serializer>(value: &[f32; 2], serializ
 use crate::{
   ui::{
     compass::config::CompassConfig, consumables::config::ConsumablesConfig, info::config::InfoConfig,
-    overlays::config::OverlaysConfig,
+    overlays::config::OverlaysConfig, splits::config::SplitsConfig,
   },
   utils::{CONFIG_PATH, write_file},
 };
@@ -19,6 +19,7 @@ pub struct Config {
   pub consumables: ConsumablesConfig,
   pub info: InfoConfig,
   pub overlays: OverlaysConfig,
+  pub splits: SplitsConfig,
   pub window: WindowConfig,
 
   /** If true then windows cannot be moved or resized. */
@@ -55,6 +56,7 @@ impl Config {
           Some(config)
         } else {
           log::error!("Couldn't load '{:?}', invalid yaml.", path);
+          let _ = std::fs::rename(&path, path.with_added_extension("backup"));
           None
         }
       })

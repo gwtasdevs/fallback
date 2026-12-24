@@ -16,6 +16,7 @@ pub mod map;
 pub mod models;
 pub mod packet;
 pub mod player;
+pub mod quest;
 pub mod render;
 pub mod scan;
 pub mod thread;
@@ -30,6 +31,7 @@ pub struct Gw {
   pub map: map::Map,
   pub packet: Arc<packet::Packet>,
   pub player: player::Player,
+  pub quest: quest::Quest,
   pub render: Arc<render::Render>,
   pub thread: Arc<thread::Thread>,
   pub ui: Arc<ui::Ui>,
@@ -61,11 +63,12 @@ pub fn init() -> Result<Gw> {
   let packet = Arc::new(packet);
   let ui = Arc::new(ui);
 
-  let (chat, interact, item, map) = parallel![
+  let (chat, interact, item, map, quest) = parallel![
     || chat::init(&scanner, ui.clone()),
     || interact::init(&scanner, thread.clone(), ui.clone()),
     || item::init(&scanner, player_agent_id_ptr, thread.clone(), ui.clone()),
-    || map::init(&scanner, thread.clone(), ui.clone()),
+    || map::init(&scanner, packet.clone(), thread.clone(), ui.clone()),
+    || quest::init(&scanner, thread.clone(), ui.clone()),
   ]?;
   let item = Arc::new(item);
 
@@ -86,6 +89,7 @@ pub fn init() -> Result<Gw> {
     map,
     packet,
     player,
+    quest,
     render,
     thread,
     ui,

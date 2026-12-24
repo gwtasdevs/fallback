@@ -5,6 +5,7 @@ use std::{
     Arc,
     atomic::{AtomicBool, Ordering},
   },
+  time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -41,6 +42,7 @@ mod consumables;
 mod info;
 mod overlays;
 mod scripts;
+mod splits;
 
 const CASCADIA_FONT: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/CascadiaCode.ttf"));
 const FA_FONT: &[u8] = include_bytes!(concat!(
@@ -59,6 +61,7 @@ pub enum FontType {
   Default,
   Default2X,
   Default3X,
+  SixtyFourPx,
 }
 
 pub trait Module: Send + Sync {
@@ -85,6 +88,7 @@ type Modules = Vec<Box<dyn Module>>;
 pub struct RenderLoop {
   cancel_token: CancellationToken,
   pub config: Option<config::Config>,
+  config_unsaved_changes_since: Option<Instant>,
   pub api_message_receiver: Option<UnboundedReceiver<fb::ApiMessage>>,
 
   // The latest KeyState sender.
@@ -106,6 +110,7 @@ impl Default for RenderLoop {
     Self {
       cancel_token: CancellationToken::new(),
       config: None,
+      config_unsaved_changes_since: None,
       api_message_receiver: None,
       key_state_sender: None,
       key_state_sender_receiver: None,
@@ -167,6 +172,15 @@ impl ImguiRenderLoop for RenderLoop {
       size_pixels: size_pixels * 3.,
       config: Some(FontConfig {
         size_pixels: size_pixels * 3.,
+        ..default_font_config.clone()
+      }),
+    }]);
+
+    fonts.add_font(&[FontSource::TtfData {
+      data,
+      size_pixels: 64.,
+      config: Some(FontConfig {
+        size_pixels: 64.,
         ..default_font_config.clone()
       }),
     }]);
@@ -309,10 +323,18 @@ impl ImguiRenderLoop for RenderLoop {
         .collapsed(config.window.collapsed, imgui::Condition::FirstUseEver)
         .position(config.window.position, imgui::Condition::FirstUseEver)
         .size(config.window.size, imgui::Condition::FirstUseEver)
+        .movable(!config.lock_windows)
+        .resizable(!config.lock_windows)
         .build(|| {
-          let pos = ui.window_pos();
-          if pos != config.window.position {
-            config.window.position = pos;
+          let collapsed = ui.is_window_collapsed();
+          if collapsed != config.window.collapsed {
+            config.window.collapsed = collapsed;
+            config_changed = true;
+          }
+
+          let position = ui.window_pos();
+          if position != config.window.position {
+            config.window.position = position;
             config_changed = true;
           }
 
@@ -321,8 +343,6 @@ impl ImguiRenderLoop for RenderLoop {
             config.window.size = size;
             config_changed = true;
           }
-
-          config_changed = config_changed && !ui.is_mouse_down(imgui::MouseButton::Left);
 
           if let Some(modules) = self.modules.as_mut() {
             let _render_settings_token = ui.push_id("render_settings");
@@ -362,7 +382,13 @@ impl ImguiRenderLoop for RenderLoop {
       }
 
       if config_changed {
+        self.config_unsaved_changes_since = Some(Instant::now());
+      } else if self
+        .config_unsaved_changes_since
+        .is_some_and(|since| since.elapsed() > Duration::from_secs(3))
+      {
         config.save();
+        self.config_unsaved_changes_since = None;
       }
     }
   }
@@ -489,7 +515,7 @@ async fn sync_modules(
   let gw_ref = gw.clone();
   log::debug!("GW API initialized.");
 
-  let lua = Arc::new(init_lua(fb.clone(), gw.clone()));
+  let lua = init_lua(fb.clone(), gw.clone());
   log::debug!("Lua initialized.");
 
   let cancel_token_ref = cancel_token.clone();
@@ -503,6 +529,7 @@ async fn sync_modules(
       Box::new(consumables::init(gw.clone())?),
       Box::new(info::init(gw.clone(), cancel_token.child_token())?),
       Box::new(overlays::init(gw.clone())?),
+      Box::new(splits::init(gw.clone(), lua.clone(), cancel_token.child_token())?),
       Box::new(scripts::init(
         gw.clone(),
         lua.clone(),

@@ -141,7 +141,6 @@ pub async fn watch_script_triggers(
   root_script: Arc<ArcSwap<ScriptGroup>>,
   tasks: Arc<ArcSwap<Vec<ScriptTask>>>,
   ui_messages_sender: UnboundedSender<Vec<UiMessage>>,
-  _lua: Arc<mlua::Lua>,
 ) {
   log::debug!("Watching for script triggers.");
 
@@ -297,16 +296,9 @@ pub async fn watch_script_triggers(
 
         let current_map_id = *on_map_changed.borrow_and_update();
         if let Some(current_map_id) = current_map_id {
-          let mut instance_type;
-          loop {
-            instance_type = gw_api.map.get_instance_type();
-            if instance_type != InstanceType::Loading {
-              break;
-            }
+          gw_api.map.wait_until_map_loaded().await;
+          let instance_type = gw_api.map.get_instance_type();
 
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-          }
-          tokio::time::sleep(std::time::Duration::from_millis(500)).await;
           log::debug!("Map changed: {:?} : {:?}", current_map_id, instance_type);
           new_tasks.extend(
             handle_hook(&script, &ui_messages_sender, &mut set, &|trigger| match trigger {

@@ -2,20 +2,23 @@ use anyhow::{Result, bail};
 use indoc::indoc;
 
 use crate::ui::{
-  common::{color_to_hex, hex_to_color},
+  common::{color_to_hex, hex_to_color, lua::get_source_code},
   compass::models::shape::Shape,
 };
 
 pub enum MaybeAgentMarkerProperties {
   None,
-  Function(mlua::Function),
+  Function { func: mlua::Function, source: String },
   Struct(AgentMarkerProperties),
 }
 
 impl mlua::FromLua for MaybeAgentMarkerProperties {
   fn from_lua(value: mlua::Value, lua: &mlua::Lua) -> mlua::Result<Self> {
     match value {
-      mlua::Value::Function(func) => Ok(Self::Function(func)),
+      mlua::Value::Function(func) => {
+        let source = get_source_code(&func).unwrap_or("nil".to_string());
+        Ok(Self::Function { func, source })
+      }
       mlua::Value::Table(table) => Ok(Self::Struct(AgentMarkerProperties::from_lua(
         mlua::Value::Table(table),
         lua,
@@ -33,7 +36,7 @@ impl mlua::FromLua for MaybeAgentMarkerProperties {
 impl MaybeAgentMarkerProperties {
   pub fn lua_format(&self) -> String {
     match self {
-      MaybeAgentMarkerProperties::Function(func) => func.info().source.unwrap_or("nil".to_string()),
+      MaybeAgentMarkerProperties::Function { source, .. } => source.to_string(),
       MaybeAgentMarkerProperties::None => "nil".to_string(),
       MaybeAgentMarkerProperties::Struct(properties) => properties.lua_format(),
     }
@@ -41,7 +44,7 @@ impl MaybeAgentMarkerProperties {
 
   pub fn to_properties(&self, agent_id: u32) -> Result<Option<AgentMarkerProperties>> {
     match self {
-      MaybeAgentMarkerProperties::Function(func) => {
+      MaybeAgentMarkerProperties::Function { func, .. } => {
         if let Ok(result) = func.call::<AgentMarkerProperties>(agent_id) {
           Ok(Some(result))
         } else {
@@ -115,7 +118,7 @@ impl AgentMarkerProperties {
           fill_opacity = {fill_opacity},
           draw_priority = {draw_priority},
         }}
-      "#
+        "#
       ),
       shape = self.shape.as_ref().map_or("nil".to_string(), |shape| format!(
         "Shape.{}",

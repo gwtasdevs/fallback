@@ -84,7 +84,7 @@ impl Player {
           if skill.recharged_timestamp > now {
             return Some(skill.recharged_timestamp.wrapping_sub(now));
           } else {
-            return None;
+            return Some(0);
           }
         }
       }
@@ -150,10 +150,10 @@ impl Player {
   }
 
   pub fn get_effect_remaining_duration_by_skill_id(&self, skill_id: models::skill::SkillId) -> u32 {
-    self
-      .get_effect_durations(skill_id)
-      .last()
-      .map_or(0, |(remaining, _)| *remaining)
+    self.get_effect_durations(skill_id).last().map_or(
+      0,
+      |(remaining, duration)| if *duration == 0 { u32::MAX } else { *remaining },
+    )
   }
 
   pub fn get_buffs(&self) -> Option<Array<models::skill::Buff>> {
@@ -301,8 +301,8 @@ fn find_skill_timer_pointer(scanner: &Scanner) -> Result<usize> {
 
   let address = scanner.scan_from(&pattern, address)? + 2;
   let skill_timer_ptr = unsafe { (address as *const usize).read_unaligned() };
-
   log::debug!("Scanned skill_timer_ptr: 0x{:08X}", skill_timer_ptr);
+
   Ok(skill_timer_ptr)
 }
 
@@ -323,8 +323,8 @@ fn find_use_skill_function(scanner: &Scanner) -> Result<usize> {
 
   let address = scanner.scan_from(&pattern, address)?;
   let use_skill_function = scanner.follow_call(address)?;
-
   log::debug!("Scanned use_skill_function: 0x{:08X}", use_skill_function);
+
   Ok(use_skill_function)
 }
 
@@ -358,8 +358,8 @@ fn find_move_to_function(scanner: &Scanner) -> Result<usize> {
   ];
   let address = scanner.scan_from(&pattern, address)?;
   let move_to_fn = scanner.follow_call(address + 1)?;
-
   log::debug!("Scanned move_to_fn: 0x{:08X}", move_to_fn);
+
   Ok(move_to_fn)
 }
 
