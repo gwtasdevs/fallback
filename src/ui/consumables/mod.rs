@@ -20,6 +20,7 @@ use crate::{
       player::TitleId,
       skill::SkillId,
     },
+    player::EffectDuration,
   },
   read_ptr,
   ui::{Module, common::render, config::Config},
@@ -291,9 +292,13 @@ impl Consumables {
       }
       _ => {
         let overlap_ms = overlap.as_millis();
-        !get_consumable_effects(consumable_id)
-          .iter()
-          .any(|skill_id| self.gw.player.get_effect_remaining_duration_by_skill_id(*skill_id) as u128 > overlap_ms)
+        !get_consumable_effects(consumable_id).iter().any(|skill_id| {
+          match self.gw.player.get_effect_remaining_duration_by_skill_id(*skill_id) {
+            Some(EffectDuration::Finite { remaining, .. }) => remaining as u128 > overlap_ms,
+            Some(EffectDuration::Infinite) => true,
+            None => false,
+          }
+        })
       }
     }
   }

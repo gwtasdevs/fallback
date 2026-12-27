@@ -17,6 +17,7 @@ use crate::{
       skill::{SkillId, SkillType},
       ui::FrameState,
     },
+    player::EffectDuration,
   },
   read_ptr,
   ui::{FontType, Module, common::render},
@@ -66,29 +67,27 @@ impl Module for Overlay {
       let frame = self.gw.ui.frame.get_frame_by_label("Effects");
       if !frame.is_null() {
         for effect in effects.iter() {
-          let Some((remaining, duration)) = self.gw.player.get_effect_remaining_duration(effect) else {
-            continue;
-          };
-          if duration == 0 {
-            continue;
-          }
+          match self.gw.player.get_effect_remaining_duration(effect) {
+            EffectDuration::Finite { remaining, .. } if remaining > 0 && remaining <= 999_000 => {
+              let skill_id = unsafe { (&raw const (*effect).skill_id).read_unaligned() };
+              let effect_frame = self.gw.ui.frame.get_child_frame(frame, skill_id as usize + 0x4);
+              if effect_frame.is_null() {
+                continue;
+              }
+              let position = unsafe { (&raw const (*effect_frame).position) };
+              let (left, top) = self.gw.ui.frame.get_frame_top_left_on_screen(position);
+              let (width, height) = self.gw.ui.frame.get_size_on_screen(position);
+              let skill_frame_info = SkillFrameInfo {
+                top,
+                left,
+                width,
+                height,
+              };
 
-          let skill_id = unsafe { (&raw const (*effect).skill_id).read_unaligned() };
-          let effect_frame = self.gw.ui.frame.get_child_frame(frame, skill_id as usize + 0x4);
-          if effect_frame.is_null() {
-            continue;
+              Self::draw_effect_duration(ui, &config.overlays.effects, &skill_frame_info, remaining);
+            }
+            _ => {}
           }
-          let position = unsafe { (&raw const (*effect_frame).position) };
-          let (left, top) = self.gw.ui.frame.get_frame_top_left_on_screen(position);
-          let (width, height) = self.gw.ui.frame.get_size_on_screen(position);
-          let skill_frame_info = SkillFrameInfo {
-            top,
-            left,
-            width,
-            height,
-          };
-
-          Self::draw_effect_duration(ui, &config.overlays.effects, &skill_frame_info, remaining);
         }
       }
     }
@@ -125,32 +124,30 @@ impl Module for Overlay {
             let offset = effects_config.offset;
             let size = effects_config.size;
 
-            let durations = self.gw.player.get_effect_durations(skill.skill_id);
-            match (i, &self.skill_frames_layout, effects_config.flipped) {
+            let durations = if has_shadow_form && is_assassin_enchantment {
+              self.gw.player.get_effect_durations(skill.skill_id)
+            } else if let Some(duration) = self.gw.player.get_effect_remaining_duration_by_skill_id(skill.skill_id) {
+              vec![duration]
+            } else {
+              vec![]
+            };
+
+            let positions: Vec<_> = match (i, &self.skill_frames_layout, effects_config.flipped) {
               (_, SkillFrameLayout::SingleRow, false) | (4.., SkillFrameLayout::DoubleRow, _) => {
                 // overlay sits below the skillbar
                 let left = skill_frame.left + 1.;
                 let right = left + skill_frame.width - 1.;
                 let mut top = skill_frame.top + skill_frame.height + offset;
                 let mut bottom = top + size;
-                if has_shadow_form && is_assassin_enchantment {
-                  for (remaining, duration) in durations {
-                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                    top += size + gap;
-                    bottom += size + gap;
-                  }
-                } else {
-                  if let Some((remaining, duration)) = durations.last() {
-                    Self::draw_skillbar_effects(
-                      ui,
-                      effects_config,
-                      [left, top],
-                      [right, bottom],
-                      *remaining,
-                      *duration,
-                    );
-                  }
-                }
+
+                std::iter::repeat_with(|| {
+                  top += size + gap;
+                  bottom += size + gap;
+
+                  ([top, left], [right, bottom])
+                })
+                .take(durations.len())
+                .collect()
               }
               (_, SkillFrameLayout::SingleRow, true) | (..4, SkillFrameLayout::DoubleRow, _) => {
                 // overlay sits above the skillbar
@@ -158,24 +155,15 @@ impl Module for Overlay {
                 let right = left + skill_frame.width - 1.;
                 let mut bottom = skill_frame.top - offset;
                 let mut top = bottom - size;
-                if has_shadow_form && is_assassin_enchantment {
-                  for (remaining, duration) in durations {
-                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                    top -= size + gap;
-                    bottom -= size + gap;
-                  }
-                } else {
-                  if let Some((remaining, duration)) = durations.last() {
-                    Self::draw_skillbar_effects(
-                      ui,
-                      effects_config,
-                      [left, top],
-                      [right, bottom],
-                      *remaining,
-                      *duration,
-                    );
-                  }
-                }
+
+                std::iter::repeat_with(|| {
+                  top -= size + gap;
+                  bottom -= size + gap;
+
+                  ([top, left], [right, bottom])
+                })
+                .take(durations.len())
+                .collect()
               }
               (_, SkillFrameLayout::SingleColumn, false)
               | (1, SkillFrameLayout::DoubleColumn, _)
@@ -187,24 +175,14 @@ impl Module for Overlay {
                 let mut right = left + size;
                 let top = skill_frame.top + 1.;
                 let bottom = top + skill_frame.height - 1.;
-                if has_shadow_form && is_assassin_enchantment {
-                  for (remaining, duration) in durations {
-                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                    left += size + gap;
-                    right += size + gap;
-                  }
-                } else {
-                  if let Some((remaining, duration)) = durations.last() {
-                    Self::draw_skillbar_effects(
-                      ui,
-                      effects_config,
-                      [left, top],
-                      [right, bottom],
-                      *remaining,
-                      *duration,
-                    );
-                  }
-                }
+                std::iter::repeat_with(|| {
+                  left += size + gap;
+                  right += size + gap;
+
+                  ([top, left], [right, bottom])
+                })
+                .take(durations.len())
+                .collect()
               }
               (_, SkillFrameLayout::SingleColumn, true) | (_, SkillFrameLayout::DoubleColumn, _) => {
                 // overlay sits left of the skillbar
@@ -212,25 +190,20 @@ impl Module for Overlay {
                 let mut left = right - size;
                 let top = skill_frame.top + 1.;
                 let bottom = top + skill_frame.height - 1.;
-                if has_shadow_form && is_assassin_enchantment {
-                  for (remaining, duration) in durations {
-                    Self::draw_skillbar_effects(ui, effects_config, [left, top], [right, bottom], remaining, duration);
-                    left -= size + gap;
-                    right -= size + gap;
-                  }
-                } else {
-                  if let Some((remaining, duration)) = durations.last() {
-                    Self::draw_skillbar_effects(
-                      ui,
-                      effects_config,
-                      [left, top],
-                      [right, bottom],
-                      *remaining,
-                      *duration,
-                    );
-                  }
-                }
+
+                std::iter::repeat_with(|| {
+                  left -= size + gap;
+                  right -= size + gap;
+
+                  ([top, left], [right, bottom])
+                })
+                .take(durations.len())
+                .collect()
               }
+            };
+
+            for (duration, (lt, rb)) in durations.iter().zip(positions) {
+              Self::draw_skillbar_effects(ui, effects_config, lt, rb, duration);
             }
           }
         }
@@ -391,14 +364,13 @@ impl Overlay {
     config: &config::SkillbarEffectsConfig,
     [left, top]: [f32; 2],
     [right, bottom]: [f32; 2],
-    remaining: u32,
-    duration: u32,
+    duration: &EffectDuration,
   ) {
-    let progress = if duration == 0 {
-      1. // skill has infinite duration
-    } else {
-      remaining as f32 / duration as f32
+    let progress = match duration {
+      EffectDuration::Finite { remaining, duration } => *remaining as f32 / *duration as f32,
+      EffectDuration::Infinite => 1.,
     };
+
     let draw_list = ui.get_background_draw_list();
 
     let width = (right - left).abs();
@@ -417,11 +389,13 @@ impl Overlay {
         .build();
     }
 
-    if duration > 0 && remaining < 100_000 {
-      let text = if remaining > 1000 {
-        format!("{:.0}", remaining as f32 / 1000.)
+    if let EffectDuration::Finite { remaining, .. } = duration
+      && *remaining < 100_000
+    {
+      let text = if *remaining > 1000 {
+        format!("{:.0}", *remaining as f32 / 1000.)
       } else {
-        format!("{:.1}", remaining as f32 / 1000.)
+        format!("{:.1}", *remaining as f32 / 1000.)
       };
       let [text_width, text_height] = ui.calc_text_size(&text);
       let x = (right + left - text_width) / 2.;
@@ -492,6 +466,7 @@ pub fn init(gw: Arc<Gw>) -> Result<Overlay> {
       gw.ui.frame.set_layout_ui_message_id,
     ],
     move |_| {
+      log::debug!("Update skillbar position triggered");
       skill_frames_dirty_ref.store(true, Ordering::Relaxed);
     },
   );

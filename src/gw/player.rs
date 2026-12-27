@@ -11,6 +11,13 @@ use crate::{
   parallel, pattern, read_ptr,
 };
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EffectDuration {
+  // note: field order matters for sorting here.
+  Finite { remaining: u32, duration: u32 },
+  Infinite,
+}
+
 pub struct Player {
   agent: Arc<crate::gw::agent::Agent>,
   thread: Arc<crate::gw::thread::Thread>,
@@ -109,32 +116,25 @@ impl Player {
     false
   }
 
-  /**
-   * Returns (time remaining in ms, total duration in ms), or None if the effect has expired.
-   * A duration of 0 means the effect last forever.
-   */
-  pub fn get_effect_remaining_duration(&self, effect: *const models::skill::Effect) -> Option<(u32, u32)> {
+  pub fn get_effect_remaining_duration(&self, effect: *const models::skill::Effect) -> EffectDuration {
     let duration = unsafe { (&raw const (*effect).duration).read_unaligned() };
     let duration = (duration * 1000.) as u32;
     if duration == 0 {
-      return Some((0, 0));
+      return EffectDuration::Infinite;
     }
 
     let timestamp = unsafe { (&raw const (*effect).timestamp).read_unaligned() };
     let now = self.get_current_skill_timestamp();
     let time_elapsed = now.wrapping_sub(timestamp);
-    if duration > time_elapsed {
-      Some((duration.wrapping_sub(time_elapsed), duration))
-    } else {
-      None
-    }
+    let remaining = duration.saturating_sub(time_elapsed);
+
+    EffectDuration::Finite { remaining, duration }
   }
 
   /**
-   * Returns a list of tuples (time remaining in ms, total duration in ms).
-   * Sorted in ascending order by the time remaining.
+   * Returns a list of durations sorted in ascending order by the time remaining.
    */
-  pub fn get_effect_durations(&self, skill_id: models::skill::SkillId) -> Vec<(u32, u32)> {
+  pub fn get_effect_durations(&self, skill_id: models::skill::SkillId) -> Vec<EffectDuration> {
     let Some(effects) = self.get_effects() else {
       return vec![];
     };
@@ -142,18 +142,20 @@ impl Player {
     let mut durations = effects
       .iter()
       .filter(|&effect| skill_id == unsafe { (&raw const (*effect).skill_id).read_unaligned() })
-      .filter_map(|effect| self.get_effect_remaining_duration(effect))
+      .map(|effect| self.get_effect_remaining_duration(effect))
       .collect::<Vec<_>>();
-    durations.sort_by_key(|(remaining, _)| *remaining);
+    durations.sort();
 
     durations
   }
 
-  pub fn get_effect_remaining_duration_by_skill_id(&self, skill_id: models::skill::SkillId) -> u32 {
-    self.get_effect_durations(skill_id).last().map_or(
-      0,
-      |(remaining, duration)| if *duration == 0 { u32::MAX } else { *remaining },
-    )
+  pub fn get_effect_remaining_duration_by_skill_id(&self, skill_id: models::skill::SkillId) -> Option<EffectDuration> {
+    self
+      .get_effects()?
+      .iter()
+      .filter(|&effect| skill_id == unsafe { (&raw const (*effect).skill_id).read_unaligned() })
+      .map(|effect| self.get_effect_remaining_duration(effect))
+      .max()
   }
 
   pub fn get_buffs(&self) -> Option<Array<models::skill::Buff>> {

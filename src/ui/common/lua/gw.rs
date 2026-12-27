@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use crate::{
-  gw::{Gw, models},
+  gw::{Gw, models, player::EffectDuration},
   lua, lua_annotations, lua_consts, lua_enum, lua_func, read_ptr,
   ui::common::{
     lua::models::{
@@ -308,7 +308,11 @@ lua!(|gw_api: Arc<Gw>| {
       },
       #[doc = "Get how long before this effect ends in milliseconds."]
       get_effect_remaining_duration = async |skill_id: models::skill::SkillId| -> Result<u32> {
-        Ok(gw_api.player.get_effect_remaining_duration_by_skill_id(skill_id))
+        match gw_api.player.get_effect_remaining_duration_by_skill_id(skill_id) {
+          Some(EffectDuration::Finite { remaining, .. }) => Ok(remaining),
+          Some(EffectDuration::Infinite) => Ok(u32::MAX),
+          None => Ok(0),
+        }
       },
       #[doc = "Equip an item by its unique id, which can be found in the Info window."]
       equip_item = async |unique_id: String| -> Result<()> {
