@@ -141,10 +141,11 @@ impl Module for Overlay {
                 let mut bottom = top + size;
 
                 std::iter::repeat_with(|| {
+                  let result = ([left, top], [right, bottom]);
                   top += size + gap;
                   bottom += size + gap;
 
-                  ([top, left], [right, bottom])
+                  result
                 })
                 .take(durations.len())
                 .collect()
@@ -157,10 +158,11 @@ impl Module for Overlay {
                 let mut top = bottom - size;
 
                 std::iter::repeat_with(|| {
+                  let result = ([left, top], [right, bottom]);
                   top -= size + gap;
                   bottom -= size + gap;
 
-                  ([top, left], [right, bottom])
+                  result
                 })
                 .take(durations.len())
                 .collect()
@@ -176,10 +178,11 @@ impl Module for Overlay {
                 let top = skill_frame.top + 1.;
                 let bottom = top + skill_frame.height - 1.;
                 std::iter::repeat_with(|| {
+                  let result = ([left, top], [right, bottom]);
                   left += size + gap;
                   right += size + gap;
 
-                  ([top, left], [right, bottom])
+                  result
                 })
                 .take(durations.len())
                 .collect()
@@ -192,10 +195,11 @@ impl Module for Overlay {
                 let bottom = top + skill_frame.height - 1.;
 
                 std::iter::repeat_with(|| {
+                  let result = ([left, top], [right, bottom]);
                   left -= size + gap;
                   right -= size + gap;
 
-                  ([top, left], [right, bottom])
+                  result
                 })
                 .take(durations.len())
                 .collect()
