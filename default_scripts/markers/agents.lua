@@ -62,7 +62,7 @@ marker_group = {
       },
       when = function(agent_id)
         local agent = gw.agent.get_agent(agent_id)
-        return agent and agent.is_ally --[[@as boolean]]
+        return agent and agent.is_ally and not agent.is_dead --[[@as boolean]]
       end,
     },
     {
@@ -73,7 +73,7 @@ marker_group = {
       },
       when = function(agent_id)
         local agent = gw.agent.get_agent(agent_id)
-        return agent and agent.is_allied_minion --[[@as boolean]]
+        return agent and agent.is_allied_minion and not agent.is_dead --[[@as boolean]]
       end,
     },
     {
@@ -89,13 +89,13 @@ marker_group = {
     },
     {
       channel = "agent",
-      name = "Dead enemy",
+      name = "Dead",
       properties = {
         fill_color = 0x320000,
       },
       when = function(agent_id)
         local agent = gw.agent.get_agent(agent_id)
-        return agent and agent.is_enemy and agent.is_dead --[[@as boolean]]
+        return agent and agent.is_dead --[[@as boolean]]
       end,
     },
   },

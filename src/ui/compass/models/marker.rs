@@ -1,7 +1,7 @@
 use indoc::indoc;
 
 use super::agent_marker_properties::MaybeAgentMarkerProperties;
-use crate::ui::common::{color_to_hex, hex_to_color};
+use crate::ui::common::{color_to_hex, hex_to_color, lua::get_source_code};
 
 pub enum Marker {
   Agent {
@@ -9,6 +9,7 @@ pub enum Marker {
     name: String,
     properties: MaybeAgentMarkerProperties,
     when: Option<mlua::Function>,
+    when_source: Option<String>,
   },
   Circle {
     name: String,
@@ -23,6 +24,7 @@ pub enum Marker {
     draw_on_terrain: Option<bool>,
     draw_priority: Option<isize>,
     when: Option<mlua::Function>,
+    when_source: Option<String>,
   },
   Line {
     name: String,
@@ -35,6 +37,7 @@ pub enum Marker {
     draw_on_terrain: Option<bool>,
     draw_priority: Option<isize>,
     when: Option<mlua::Function>,
+    when_source: Option<String>,
   },
 }
 
@@ -54,6 +57,7 @@ impl mlua::FromLua for Marker {
     let marker_type = table.get::<String>("type")?;
     let name = table.get::<String>("name")?;
     let when = table.get::<Option<mlua::Function>>("when")?;
+    let when_source = when.as_ref().and_then(get_source_code);
 
     match marker_type.as_str() {
       "agent" => {
@@ -65,6 +69,7 @@ impl mlua::FromLua for Marker {
           name,
           properties,
           when,
+          when_source,
         };
 
         Ok(marker)
@@ -94,6 +99,7 @@ impl mlua::FromLua for Marker {
           draw_on_terrain,
           draw_priority,
           when,
+          when_source,
         };
 
         Ok(marker)
@@ -123,6 +129,7 @@ impl mlua::FromLua for Marker {
           draw_on_terrain,
           draw_priority,
           when,
+          when_source,
         };
 
         Ok(marker)
@@ -143,7 +150,8 @@ impl Marker {
         channel,
         name,
         properties,
-        when,
+        when_source,
+        ..
       } => format!(
         indoc!(
           r#"
@@ -161,10 +169,7 @@ impl Marker {
           .map_or("nil".to_string(), |channel| format!(r#""{}""#, channel)),
         name = format!(r#""{}""#, name),
         properties = properties.lua_format(),
-        when = when
-          .as_ref()
-          .and_then(|when| when.info().source)
-          .unwrap_or("nil".to_string()),
+        when = when_source.clone().unwrap_or("nil".to_string()),
       ),
       Marker::Circle {
         name,
@@ -178,13 +183,14 @@ impl Marker {
         fill_opacity,
         draw_on_terrain,
         draw_priority,
-        when,
+        when_source,
+        ..
       } => format!(
         indoc!(
           r#"
           {{
             type = "circle",
-            name = {name},
+            name = "{name}",
             x = {x},
             y = {y},
             radius = {radius},
@@ -197,9 +203,9 @@ impl Marker {
             draw_priority = {draw_priority},
             when = {when},
           }}
-        "#
+          "#
         ),
-        name = format!(r#""{}""#, name),
+        name = name,
         x = x.to_string(),
         y = y.to_string(),
         radius = radius.to_string(),
@@ -211,10 +217,7 @@ impl Marker {
         draw_on_terrain =
           draw_on_terrain.map_or("nil", |draw_on_terrain| if draw_on_terrain { "true" } else { "false" }),
         draw_priority = draw_priority.map_or("nil".to_string(), |priority| priority.to_string()),
-        when = when
-          .as_ref()
-          .and_then(|when| when.info().source)
-          .unwrap_or("nil".to_string()),
+        when = when_source.clone().unwrap_or("nil".to_string()),
       ),
       Marker::Line {
         name,
@@ -226,7 +229,8 @@ impl Marker {
         fill_opacity,
         draw_on_terrain,
         draw_priority,
-        when,
+        when_source,
+        ..
       } => format!(
         indoc!(
           r#"
@@ -262,10 +266,7 @@ impl Marker {
         draw_on_terrain =
           draw_on_terrain.map_or("nil", |draw_on_terrain| if draw_on_terrain { "true" } else { "false" }),
         draw_priority = draw_priority.map_or("nil".to_string(), |priority| priority.to_string()),
-        when = when
-          .as_ref()
-          .and_then(|when| when.info().source)
-          .unwrap_or("nil".to_string()),
+        when = when_source.clone().unwrap_or("nil".to_string()),
       ),
     }
   }

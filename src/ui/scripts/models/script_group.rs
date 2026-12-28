@@ -1,7 +1,4 @@
-use std::{
-  path::{Path, PathBuf},
-  sync::Arc,
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 use hudhook::imgui::{self, TreeNodeFlags};
@@ -28,14 +25,13 @@ pub struct ScriptGroup {
   pub child_groups: Vec<ScriptGroup>,
   pub child_scripts: Vec<Script>,
   // TODO: add toggle key
-  _lua: Arc<mlua::Lua>,
 }
 
 impl ScriptGroup {
   const ROOT_NAME: &str = "group";
   const FIELD_NAMES: [&str; 2] = ["enabled", "name"];
 
-  pub fn new(lua: Arc<mlua::Lua>, path: PathBuf, is_root: bool) -> Self {
+  pub fn new(lua: mlua::Lua, path: PathBuf, is_root: bool) -> Self {
     let mut enabled = true;
     let mut child_groups = vec![];
     let mut child_scripts = vec![];
@@ -76,7 +72,7 @@ impl ScriptGroup {
     if let Ok(code) = std::fs::read_to_string(&group_file_path) {
       if let Ok(env) = lua::execute_script(&lua, &group_file_path, &code) {
         if let Ok(table) = env.get::<mlua::Table>(Self::ROOT_NAME) {
-          if let Ok(mut script_group) = Self::from_table(lua.clone(), &table, path.clone(), name.clone()) {
+          if let Ok(mut script_group) = Self::from_table(&table, path.clone(), name.clone()) {
             script_group.child_groups = child_groups;
             script_group.child_scripts = child_scripts;
             return script_group;
@@ -106,11 +102,10 @@ impl ScriptGroup {
       when: None,
       child_groups,
       child_scripts,
-      _lua: lua,
     }
   }
 
-  fn from_table(lua: Arc<mlua::Lua>, table: &mlua::Table, path: PathBuf, name: String) -> Result<Self> {
+  fn from_table(table: &mlua::Table, path: PathBuf, name: String) -> Result<Self> {
     let enabled = table.get::<Option<bool>>("enabled")?.unwrap_or(true);
     let name = table.get::<Option<String>>("name")?.unwrap_or(name);
     let when = table.get::<Option<mlua::Function>>("when")?;
@@ -122,7 +117,6 @@ impl ScriptGroup {
       when,
       child_groups: vec![],
       child_scripts: vec![],
-      _lua: lua,
     })
   }
 
@@ -196,7 +190,7 @@ impl ScriptGroup {
             {root_name} = {{
             {fields}
             }}
-          "#
+            "#
           ),
           root_name = Self::ROOT_NAME,
           fields = fields.join("\n"),
@@ -401,7 +395,7 @@ impl ScriptGroup {
       ui.unindent();
     }
 
-    if enabled.is_some() || new_path.is_some() || enabled.is_some() || name.is_some() {
+    if new_path.is_some() || enabled.is_some() || name.is_some() {
       changes.push(UiMessage::ModifyScriptGroup {
         path: self.path.clone(),
         new_path,

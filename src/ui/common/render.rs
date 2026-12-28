@@ -5,6 +5,36 @@ use strum::IntoEnumIterator;
 
 use crate::ui::common::{Key, KeyMode};
 
+pub struct Animation {
+  pub start_position: f32,
+  pub total_distance: f32,
+  pub elapsed_ms: f32,
+  pub total_ms: f32,
+}
+
+impl Animation {
+  pub fn new(start_position: f32, target_position: f32) -> Self {
+    Self {
+      start_position,
+      total_distance: target_position - start_position,
+      elapsed_ms: 0.,
+      total_ms: 300.,
+    }
+  }
+
+  pub fn tick(&mut self, delta_time: f32) -> f32 {
+    self.elapsed_ms += delta_time * 1000.;
+    let progress = (self.elapsed_ms / self.total_ms).min(1.);
+    let eased = 1. - (1. - progress).powi(3); // cubic ease-out
+
+    self.start_position + self.total_distance * eased
+  }
+
+  pub fn is_complete(&self) -> bool {
+    self.elapsed_ms >= self.total_ms
+  }
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct Hotkey {
   pub keys: Vec<Key>,
@@ -323,4 +353,20 @@ pub fn settings(ui: &Ui, label: &str, enabled: &mut bool, f: impl FnOnce()) -> b
   }
 
   config_changed
+}
+
+#[expect(unused)]
+pub fn enum_combo<T: Clone + PartialEq + std::convert::AsRef<str>>(
+  ui: &Ui,
+  label: impl AsRef<str>,
+  value: &mut T,
+  options: &[T],
+) -> bool {
+  let mut index = options.iter().position(|option| option == value).unwrap_or(0);
+  if ui.combo(label, &mut index, options, |option| option.as_ref().into()) {
+    *value = options[index].clone();
+    true
+  } else {
+    false
+  }
 }

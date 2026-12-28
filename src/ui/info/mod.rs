@@ -9,7 +9,7 @@ use crate::{
   fb::ApiMessage,
   gw::{
     Gw,
-    models::{self, agent::into_agent},
+    models::{self, agent::into_agent, map::InstanceType},
   },
   ui::{
     Module,
@@ -119,6 +119,27 @@ impl Info {
         ui.unindent();
       }
     }
+
+    let tree = {
+      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
+      ui.tree_node_config("Quests")
+        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
+        .push()
+    };
+    if let Some(_token) = tree {
+      ui.indent();
+
+      for quest_name in self.gw.quest.get_quests() {
+        ui.text(&quest_name);
+
+        if self.gw.quest.is_completed(&quest_name) {
+          ui.same_line();
+          ui.text("(complete)");
+        }
+      }
+
+      ui.unindent();
+    }
   }
 
   fn render_with_copy(&mut self, ui: &imgui::Ui, label: &str, value: &str) {
@@ -138,7 +159,7 @@ impl Info {
 
 impl Module for Info {
   fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.info.enabled {
+    if !config.info.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 
@@ -151,14 +172,20 @@ impl Module for Info {
       .movable(!config.lock_windows)
       .resizable(!config.lock_windows)
       .build(|| {
-        let pos = ui.window_pos();
-        if pos != config.info.position && !ui.is_mouse_down(imgui::MouseButton::Left) {
-          config.info.position = pos;
+        let collapsed = ui.is_window_collapsed();
+        if collapsed != config.info.collapsed {
+          config.info.collapsed = collapsed;
+          config_changed = true;
+        }
+
+        let position = ui.window_pos();
+        if position != config.info.position {
+          config.info.position = position;
           config_changed = true;
         }
 
         let size = ui.window_size();
-        if size != config.info.size && !ui.is_mouse_down(imgui::MouseButton::Left) {
+        if size != config.info.size {
           config.info.size = size;
           config_changed = true;
         }
@@ -170,38 +197,9 @@ impl Module for Info {
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    let mut config_changed = false;
-
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.info.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.info.enabled {
-        "Disable info window"
-      } else {
-        "Enable info window"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let _tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Info")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::BULLET)
-        .push()
-    };
-
-    config_changed
+    render::settings(ui, "Info", &mut config.info.enabled, || {
+      ui.text("No settings available.");
+    })
   }
 
   fn process_api_messages(&mut self, _config: &mut Config, _messages: &[ApiMessage]) -> bool {
@@ -248,7 +246,7 @@ pub fn init(gw: Arc<Gw>, cancel_token: CancellationToken) -> Result<Info> {
           targeted_agent_ref.store(Arc::new(None));
         }
 
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
       }
     });
 

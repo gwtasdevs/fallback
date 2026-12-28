@@ -36,7 +36,7 @@ script = {
 
     gw.util.log(weaponless_souls + " weaponless souls detected")
 
-    -- fb.consumables.enable()
+    fb.consumables.arm()
   end,
   when = function()
     -- only if starting in gloom

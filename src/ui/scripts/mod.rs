@@ -93,7 +93,7 @@ impl Module for Scripts {
 
 pub fn init(
   gw_api: Arc<Gw>,
-  lua: Arc<mlua::Lua>,
+  lua: mlua::Lua,
   key_state_receiver: UnboundedReceiver<KeyState>,
   handle: tokio::runtime::Handle,
   cancel_token: CancellationToken,
@@ -139,7 +139,6 @@ pub fn init(
       root_script_ref.clone(),
       tasks_ref,
       ui_messages_sender_ref,
-      lua.clone(),
     ));
     // watch for file system changes and reload scripts
     set.spawn(watch_files(root_script_ref.clone(), lua.clone(), on_file_event));

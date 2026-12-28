@@ -40,6 +40,22 @@ impl std::fmt::Display for MultiError {
   }
 }
 
+pub struct Cleanup(Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for Cleanup {
+  fn drop(&mut self) {
+    if let Some(cleanup) = self.0.take() {
+      cleanup();
+    }
+  }
+}
+
+impl Cleanup {
+  pub fn new(func: impl FnOnce() + Send + Sync + 'static) -> Self {
+    Self(Some(Box::new(func)))
+  }
+}
+
 pub static CONFIG_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
   if let Some(config_path) = dirs::document_dir().map(|path| path.join("GWFallback")) {
     if std::fs::create_dir_all(&config_path).is_ok() {
@@ -86,10 +102,10 @@ pub fn open_in_file_explorer(path: &Path) -> bool {
   Command::new("explorer").arg(path).spawn().is_ok()
 }
 
-pub fn open_in_vscode(root_path: &Path, path: &Path) -> bool {
+pub fn open_in_vscode(path: &Path) -> bool {
   if *IS_VSCODE_INSTALLED {
     Command::new("cmd")
-      .args(["/C", "code", &root_path.to_string_lossy(), &path.to_string_lossy()])
+      .args(["/C", "code", &CONFIG_PATH.to_string_lossy(), &path.to_string_lossy()])
       .creation_flags(CREATE_NO_WINDOW.0)
       .spawn()
       .is_ok()

@@ -59,7 +59,7 @@ pub struct AreaInfo {
 #[derive(super::Enum!)]
 #[repr(u32)]
 #[allow(clippy::enum_variant_names)]
-pub enum Map {
+pub enum MapId {
   None,
   GladiatorsArena,
   DEVTestArena1v1,
@@ -825,6 +825,6 @@ mod tests {
     assert_eq!(std::mem::size_of::<InstanceInfo>(), 0x14);
     assert_eq!(std::mem::size_of::<AreaFlags>(), 0x4);
     assert_eq!(std::mem::size_of::<AreaInfo>(), 0x7c);
-    assert_eq!(std::mem::size_of::<Map>(), 0x4);
+    assert_eq!(std::mem::size_of::<MapId>(), 0x4);
   }
 }

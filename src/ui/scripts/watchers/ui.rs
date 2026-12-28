@@ -100,7 +100,7 @@ fn find_descendant_script<'a>(root_script: &'a mut ScriptGroup, path: &Path) -> 
 
 pub async fn watch_ui(
   root_script: Arc<ArcSwap<ScriptGroup>>,
-  lua: Arc<mlua::Lua>,
+  lua: mlua::Lua,
   mut receiver: UnboundedReceiver<Vec<UiMessage>>,
 ) {
   log::debug!("Watching for ui changes.");
@@ -119,7 +119,7 @@ pub async fn watch_ui(
         log::debug!("UI update message: {:?}.", message);
         match message {
           UiMessage::OpenCodeEditor { path } => {
-            crate::utils::open_in_vscode(&root.path, path);
+            crate::utils::open_in_vscode(path);
           }
           UiMessage::OpenFileExplorer { path } => {
             if path.is_dir() {

@@ -7,14 +7,14 @@ use std::{
 
 use anyhow::Result;
 use arc_swap::ArcSwap;
-use hudhook::imgui::{self, TextureId, TreeNodeFlags};
+use hudhook::imgui::{self, TextureId};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{Debouncer, new_debouncer};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
   fb::{ApiMessage, compass::CompassApiMessage},
-  gw::Gw,
+  gw::{Gw, models::map::InstanceType},
   ui::{Module, common::render, config::Config},
   utils::CONFIG_PATH,
 };
@@ -42,7 +42,7 @@ pub struct Compass {
 
 impl Module for Compass {
   fn render(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    if !config.compass.enabled {
+    if !config.compass.enabled || self.gw.map.get_instance_type() == InstanceType::Loading {
       return false;
     }
 
@@ -166,7 +166,7 @@ impl Module for Compass {
                     transform(xtr, yt),
                     transform(xtl, yt),
                   ],
-                  [1., 1., 1., 1.], // TODO: from config
+                  config.compass.background_color,
                 )
                 .filled(true)
                 .build();
@@ -198,11 +198,11 @@ impl Module for Compass {
               ..
             } => {
               let position = transform(*x, *y);
-              let border_color = border_color.unwrap_or([0., 0., 0.]);
+              let border_color = border_color.unwrap_or([1., 1., 1.]);
               let border_opacity = border_opacity.unwrap_or(1.);
               let border_thickness = border_thickness.unwrap_or(1.);
-              let fill_color = fill_color.unwrap_or([0., 0., 0.]);
-              let fill_opacity = fill_opacity.unwrap_or(1.);
+              let fill_color = fill_color.unwrap_or([1., 1., 1.]);
+              let fill_opacity = fill_opacity.unwrap_or(0.);
 
               if fill_opacity > 0. {
                 draw_list
@@ -236,11 +236,11 @@ impl Module for Compass {
               ..
             } => {
               let points = points.iter().map(|(x, y)| transform(*x, *y)).collect::<Vec<_>>();
-              let border_color = border_color.unwrap_or([0., 0., 0.]);
+              let border_color = border_color.unwrap_or([1., 1., 1.]);
               let border_opacity = border_opacity.unwrap_or(1.);
               let border_thickness = border_thickness.unwrap_or(1.);
-              let fill_color = fill_color.unwrap_or([0., 0., 0.]);
-              let fill_opacity = fill_opacity.unwrap_or(1.);
+              let fill_color = fill_color.unwrap_or([1., 1., 1.]);
+              let fill_opacity = fill_opacity.unwrap_or(0.);
 
               if fill_opacity > 0. {
                 draw_list
@@ -425,46 +425,14 @@ impl Module for Compass {
   }
 
   fn render_settings(&mut self, ui: &imgui::Ui, _textures: &HashMap<&str, TextureId>, config: &mut Config) -> bool {
-    let mut config_changed = false;
+    let mut config_updated = false;
+    config_updated |= render::settings(ui, "Compass", &mut config.compass.enabled, || {
+      if ui.color_edit4("Background color", &mut config.compass.background_color) {
+        config_updated = true;
+      }
+    });
 
-    let start_pos = ui.cursor_pos();
-
-    let checkbox_width = render::get_checkbox_width(ui);
-    let x_offset = ui.content_region_avail()[0] - checkbox_width;
-
-    if x_offset > 0. {
-      ui.set_cursor_pos([start_pos[0] + x_offset, start_pos[1]]);
-    }
-
-    if ui.checkbox("##enabled", &mut config.compass.enabled) {
-      config_changed = true;
-    }
-    if ui.is_item_hovered() {
-      ui.tooltip_text(if config.compass.enabled {
-        "Disable compass"
-      } else {
-        "Enable compass"
-      });
-    }
-
-    ui.set_cursor_pos(start_pos);
-
-    let tree = {
-      let _token = ui.push_style_color(imgui::StyleColor::FrameBg, [1., 0., 0., 1.]);
-      ui.tree_node_config("Compass")
-        .flags(TreeNodeFlags::FRAMED | TreeNodeFlags::OPEN_ON_ARROW | TreeNodeFlags::OPEN_ON_DOUBLE_CLICK)
-        .push()
-    };
-
-    if let Some(_token) = tree {
-      ui.indent();
-
-      ui.text("No settings available.");
-
-      ui.unindent();
-    }
-
-    config_changed
+    config_updated
   }
 
   fn process_api_messages(&mut self, config: &mut Config, messages: &[ApiMessage]) -> bool {
@@ -489,7 +457,7 @@ impl Module for Compass {
   }
 }
 
-pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -> Result<Compass> {
+pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Result<Compass> {
   let markers_path = CONFIG_PATH.join("markers");
   std::fs::create_dir_all(&markers_path)?;
 
@@ -515,11 +483,7 @@ pub fn init(gw: Arc<Gw>, lua: Arc<mlua::Lua>, cancel_token: CancellationToken) -
   tokio::spawn(async move {
     let mut set = tokio::task::JoinSet::new();
 
-    set.spawn(watch_files(
-      Arc::clone(&markers_root_ref),
-      Arc::clone(&lua),
-      on_file_event,
-    ));
+    set.spawn(watch_files(Arc::clone(&markers_root_ref), lua.clone(), on_file_event));
 
     cancel_token.cancelled().await;
     set.shutdown().await;

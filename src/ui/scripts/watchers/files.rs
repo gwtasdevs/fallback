@@ -8,7 +8,7 @@ use crate::ui::scripts::models::ScriptGroup;
 
 pub async fn watch_files(
   root_script: Arc<ArcSwap<ScriptGroup>>,
-  lua: Arc<mlua::Lua>,
+  lua: mlua::Lua,
   mut on_file_events: UnboundedReceiver<DebouncedEventBatch>,
 ) {
   log::debug!("watching for file changes");

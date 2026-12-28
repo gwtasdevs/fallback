@@ -5,9 +5,12 @@ use anyhow::{Context, Result, anyhow};
 use crate::gw::hook::Hook;
 use crate::gw::models::ui_message::DialogButtonUiMessage;
 use crate::gw::scan::Scanner;
+use crate::utils::Cleanup;
 use crate::{parallel, pattern};
 
 pub struct Interact {
+  _cleanup: Cleanup,
+
   thread: Arc<crate::gw::thread::Thread>,
   ui: Arc<crate::gw::ui::Ui>,
 
@@ -17,15 +20,6 @@ pub struct Interact {
   send_dialog_fn: unsafe extern "cdecl" fn(dialog_id: u32) -> (),
   show_xunlai_chest_ui_message_id: usize,
   available_dialogs: Arc<Mutex<Vec<u32>>>,
-  _cleanup: Option<Box<dyn FnOnce() + Send + Sync>>,
-}
-
-impl Drop for Interact {
-  fn drop(&mut self) {
-    if let Some(cleanup) = self._cleanup.take() {
-      cleanup();
-    }
-  }
 }
 
 impl Interact {
@@ -63,11 +57,12 @@ impl Interact {
   }
 
   pub fn send_first_dialog(&self) {
-    if let Ok(available_dialogs) = self.available_dialogs.lock()
-      && let Some(dialog_id) = available_dialogs.first()
+    if let Some(dialog_id) = self
+      .available_dialogs
+      .lock()
+      .ok()
+      .and_then(|dialogs| dialogs.first().copied())
     {
-      let dialog_id = *dialog_id;
-      drop(available_dialogs);
       self.send_dialog(dialog_id);
     }
   }
@@ -129,8 +124,6 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
   let npc_dialog_ui_callback_hook_id = npc_dialog_ui_callback_hook.register_hook(move |reg| {
     let esp = reg.esp as *const usize;
     let message_ptr = unsafe { esp.add(1).read_unaligned() } as *const UiInteractionMessage;
-    // let w_param = unsafe { esp.add(2).read_unaligned() };
-    // let l_param = unsafe { esp.add(3).read_unaligned() };
 
     if !message_ptr.is_null() {
       let message_id = unsafe { (&raw const (*message_ptr).message_id).read_unaligned() };
@@ -145,9 +138,16 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     }
   });
 
+  let ui_ref = ui.clone();
   Ok(Interact {
+    _cleanup: Cleanup::new(move || {
+      ui_ref.deregister_send_ui_message_hook(&dialog_body_ui_message_hook_id);
+      ui_ref.deregister_send_ui_message_hook(&dialog_button_ui_message_hook_id);
+      npc_dialog_ui_callback_hook.deregister_hook(&npc_dialog_ui_callback_hook_id);
+    }),
+
     thread,
-    ui: ui.clone(),
+    ui,
 
     drop_gold_fn: unsafe { std::mem::transmute(drop_gold_fn) },
     interact_npc_fn: unsafe { std::mem::transmute(interact_npc_fn) },
@@ -155,11 +155,6 @@ pub fn init(scanner: &Scanner, thread: Arc<crate::gw::thread::Thread>, ui: Arc<c
     send_dialog_fn: unsafe { std::mem::transmute(send_dialog_fn) },
     show_xunlai_chest_ui_message_id,
     available_dialogs,
-    _cleanup: Some(Box::new(move || {
-      ui.deregister_send_ui_message_hook(&dialog_body_ui_message_hook_id);
-      ui.deregister_send_ui_message_hook(&dialog_button_ui_message_hook_id);
-      npc_dialog_ui_callback_hook.deregister_hook(&npc_dialog_ui_callback_hook_id);
-    })),
   })
 }
 

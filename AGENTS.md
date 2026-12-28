@@ -14,7 +14,8 @@
 
 ## Code style
 - Keep code simple, do not over complicate things.
-- Avoid using `.unwrap()` and `.expect()`
+- Avoid using `.unwrap()` and `.expect()`.
+- Prefer `#[expect]` over `#[allow]`, but when making changes ignore warnings about dead code - these can be reminders of work still to be done.
 
 ## Guardrails
 - Do not modify `Cargo.lock` or `Cargo.toml` without asking first.

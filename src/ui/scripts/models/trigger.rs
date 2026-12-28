@@ -1,4 +1,3 @@
-use anyhow::{Error, Result, bail};
 use indoc::indoc;
 use strum::{AsRefStr, EnumDiscriminants, EnumIter, EnumString};
 
@@ -19,7 +18,7 @@ pub enum Trigger {
     win: bool,
   },
   Map {
-    map_id: Option<models::map::Map>,
+    map_id: Option<models::map::MapId>,
     outpost: Option<bool>,
   },
   Skill {
@@ -51,7 +50,7 @@ impl Trigger {
             shift = {shift},
             win = {win},
           }}
-        "#
+          "#
         ),
         keys = keys
           .iter()
@@ -81,10 +80,19 @@ impl Trigger {
   }
 }
 
-impl TryFrom<&mlua::Table> for Trigger {
-  type Error = Error;
+impl mlua::FromLua for Trigger {
+  fn from_lua(value: mlua::Value, _lua: &mlua::Lua) -> mlua::Result<Self> {
+    let table = match value {
+      mlua::Value::Table(table) => table,
+      _ => {
+        return Err(mlua::Error::FromLuaConversionError {
+          from: value.type_name(),
+          to: "Trigger".to_string(),
+          message: Some("Table expected".to_string()),
+        });
+      }
+    };
 
-  fn try_from(table: &mlua::Table) -> Result<Self> {
     let trigger_type = table.get::<String>("type")?;
     match trigger_type.as_str() {
       "key" => Ok(Trigger::Key {
@@ -96,7 +104,7 @@ impl TryFrom<&mlua::Table> for Trigger {
         win: table.get::<Option<bool>>("win")?.unwrap_or(false),
       }),
       "map" => Ok(Trigger::Map {
-        map_id: table.get::<Option<models::map::Map>>("map_id")?,
+        map_id: table.get::<Option<models::map::MapId>>("map_id")?,
         outpost: table.get::<Option<bool>>("outpost")?,
       }),
       "skill" => Ok(Trigger::Skill {
@@ -104,7 +112,11 @@ impl TryFrom<&mlua::Table> for Trigger {
         finished: table.get::<Option<bool>>("finished")?.unwrap_or(true),
       }),
       "tick" => Ok(Trigger::Tick),
-      _ => bail!("Invalid trigger type '{}'.", trigger_type),
+      _ => Err(mlua::Error::FromLuaConversionError {
+        from: "table",
+        to: "Trigger".to_string(),
+        message: Some(format!("Invalid trigger type '{trigger_type}'.")),
+      }),
     }
   }
 }

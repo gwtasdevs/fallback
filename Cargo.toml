@@ -22,6 +22,7 @@ ilhook = { version = "2.3", default-features = false, features = ["x86"] }
 include_dir = "0.7"
 indoc = "2"
 inventory = "0.3"
+jiff = { version = "1", features = ["serde"] }
 log = "0.4"
 macro_rules_attribute = "0.2"
 mlua = { version = "0.12", features = ["async", "lua54", "send", "vendored"] }
