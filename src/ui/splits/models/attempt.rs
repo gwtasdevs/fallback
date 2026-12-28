@@ -101,7 +101,7 @@ impl Attempt {
   }
 
   pub fn mark_complete(&mut self) {
-    if self.finish_time.is_none() {
+    if !self.is_complete() {
       self.finish_time = Some(Timestamp::now());
       let lua = self.run.format_lua_segments();
       let splits = self.segment_times.iter().map(|(_, time, _)| *time).collect();

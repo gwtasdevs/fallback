@@ -5,6 +5,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use arc_swap::ArcSwap;
 
 use crate::{
   gw::{
@@ -48,7 +49,7 @@ pub struct Map {
   map_loaded_ui_message_id: usize,
   map_travel_ui_message_id: usize,
   current_region_id_ptr: usize,
-  door_status: Arc<RwLock<HashMap<u32, bool>>>,
+  door_status: Arc<ArcSwap<HashMap<u32, bool>>>,
   doa_zone_status: Arc<RwLock<DoAZoneStatus>>,
 }
 
@@ -242,11 +243,7 @@ impl Map {
   }
 
   pub fn is_door_open(&self, door_id: u32) -> bool {
-    if let Ok(door_status) = self.door_status.read() {
-      door_status.get(&door_id).copied().unwrap_or(false)
-    } else {
-      false
-    }
+    self.door_status.load().get(&door_id).copied().unwrap_or(false)
   }
 
   pub fn is_doa_city_completed(&self) -> bool {
@@ -335,16 +332,15 @@ pub fn init(
     || find_current_region_id_ptr(scanner).context("Could not find current_region_id pointer."),
   ]?;
 
-  let door_status = Arc::new(RwLock::new(HashMap::<u32, bool>::new()));
+  let door_status = Arc::new(ArcSwap::from_pointee(HashMap::<u32, bool>::new()));
   let doa_zone_status = Arc::new(RwLock::new(DoAZoneStatus::default()));
 
   let door_status_ref = door_status.clone();
   let doa_zone_status_ref = doa_zone_status.clone();
   let load_instance_packet_hook_id =
     packet.register_packet_received_hook::<InstanceLoadFilePacket>(InstanceLoadFilePacket::HEADER, move |_| {
-      if let Ok(mut door_status) = door_status_ref.write() {
-        door_status.clear();
-      }
+      door_status_ref.store(Arc::new(HashMap::<u32, bool>::new()));
+
       if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
         *doa_zone_status = DoAZoneStatus::default();
       }
@@ -363,16 +359,23 @@ pub fn init(
         read_ptr!(instance_info_ptr_ref as *const InstanceInfo, .instance_type).unwrap_or(InstanceType::Loading);
 
       if instance_type == InstanceType::Explorable && packet.animation_stage == 2 {
+        let object_id = packet.object_id;
         match packet.animation_type {
           16 => {
-            if let Ok(mut door_status) = door_status_ref.write() {
-              door_status.insert(packet.object_id, true);
-            }
+            door_status_ref.rcu(move |door_status| {
+              let mut updated = HashMap::clone(door_status);
+              updated.insert(object_id, true);
+
+              Arc::new(updated)
+            });
           }
           3 | 9 => {
-            if let Ok(mut door_status) = door_status_ref.write() {
-              door_status.insert(packet.object_id, false);
-            }
+            door_status_ref.rcu(move |door_status| {
+              let mut updated = HashMap::clone(door_status);
+              updated.insert(object_id, false);
+
+              Arc::new(updated)
+            });
           }
           _ => {}
         }
@@ -385,8 +388,10 @@ pub fn init(
   let doa_zone_status_ref = doa_zone_status.clone();
   let doa_zone_packet_hook_id =
     packet.register_packet_received_hook::<DoAZoneCompletePacket>(DoAZoneCompletePacket::HEADER, move |packet| {
-      let packet = unsafe { packet.read_unaligned() };
-      match packet.message[1] {
+      let message_byte = unsafe { (&raw const (*packet).message[1]).read_unaligned() };
+      // let packet = unsafe { packet.read_unaligned() };
+      // match packet.message[1] {
+      match message_byte {
         0x273f => {
           if let Ok(mut doa_zone_status) = doa_zone_status_ref.write() {
             doa_zone_status.foundry = true;

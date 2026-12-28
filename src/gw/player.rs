@@ -257,13 +257,7 @@ impl Player {
   }
 
   pub fn get_title_points(&self, title_id: TitleId) -> Option<u32> {
-    let titles = read_ptr!(self.thread.get_game_context(), .world.titles)?;
-    let title = titles.get_ptr(title_id as usize);
-    if title.is_null() {
-      return None;
-    }
-
-    let points = unsafe { (&raw const (*title).current_points).read_unaligned() };
+    let points = read_ptr!(self.thread.get_game_context(), .world.titles[title_id].current_points)?;
     Some(points)
   }
 }

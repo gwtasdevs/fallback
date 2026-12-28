@@ -134,13 +134,13 @@ impl Ui {
       let cache = self.encoded_string_cache.clone();
       let encoded_string_ref = encoded_string.clone();
       self.thread.fire_and_forget(move || {
-        let data_ptr = Box::into_raw(Box::new((encoded_string.clone(), cache))) as usize;
+        let data_ptr = Box::into_raw(Box::new((encoded_string.clone(), cache)));
 
         unsafe {
           func(
             encoded_string.as_ptr() as usize,
             async_decode_string_cache_callback,
-            data_ptr,
+            data_ptr as usize,
           )
         };
       });
@@ -257,7 +257,7 @@ unsafe extern "cdecl" fn async_decode_string_cache_callback(data_ptr: usize, dec
 
     if len > 0 && len < 10_000 {
       let slice = unsafe { std::slice::from_raw_parts(decoded_str_ptr, len) };
-      cache.insert(encoded_string.clone(), Some(String::from_utf16_lossy(slice)));
+      cache.insert(encoded_string, Some(String::from_utf16_lossy(slice)));
     }
   }
 }
