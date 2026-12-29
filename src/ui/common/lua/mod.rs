@@ -1,4 +1,7 @@
-use std::{path::Path, sync::Arc};
+use std::{
+  path::Path,
+  sync::{Arc, LazyLock, Mutex},
+};
 
 use anyhow::{Result, anyhow};
 use indoc::indoc;
@@ -11,6 +14,57 @@ mod fb;
 mod gw;
 pub mod lua_macros;
 mod models;
+
+static LUA_PARSER: LazyLock<Mutex<Parser>> = LazyLock::new(|| {
+  let mut parser = Parser::new();
+  if let Err(err) = parser.set_language(&tree_sitter_lua::LANGUAGE.into()) {
+    log::error!("Error creating Lua parser: {}", err);
+  }
+
+  Mutex::new(parser)
+});
+static ROOT_QUERY: LazyLock<Query> = LazyLock::new(|| {
+  const QUERY: &str = indoc!(
+    r#"
+    (chunk
+      (assignment_statement
+        (variable_list (identifier) @table_name)
+        operator: "="
+        (expression_list (table_constructor) @table_node)
+      )
+    )
+    "#
+  );
+  match Query::new(&tree_sitter_lua::LANGUAGE.into(), QUERY) {
+    Ok(query) => query,
+    Err(err) => {
+      log::error!("Error creating Lua query: {}", err);
+      panic!("Error creating Lua query");
+    }
+  }
+});
+static TABLE_QUERY: LazyLock<Query> = LazyLock::new(|| {
+  const QUERY: &str = indoc!(
+    r#"
+    (field
+      name: (identifier) @field_name
+      value: (_) @field_value
+    )
+    "#
+  );
+  match Query::new(&tree_sitter_lua::LANGUAGE.into(), QUERY) {
+    Ok(query) => query,
+    Err(err) => {
+      log::error!("Error creating Lua query: {}", err);
+      panic!("Error creating Lua query");
+    }
+  }
+});
+static CURSOR: LazyLock<Mutex<QueryCursor>> = LazyLock::new(|| {
+  let mut query = QueryCursor::new();
+  query.set_max_start_depth(Some(1));
+  Mutex::new(query)
+});
 
 pub fn init_lua(fb: Arc<Fb>, gw: Arc<Gw>) -> mlua::Lua {
   let _ = annotations::write_annotations();
@@ -46,69 +100,35 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
   generate_update: F,
 ) -> Result<String> {
   // TODO: allow generate_update to return fields that should be omitted - and removed if they are already present.
-  const ROOT_QUERY: &str = indoc!(
-    r#"
-    (chunk
-      (assignment_statement
-        (variable_list (identifier) @var_name)
-        operator: "="
-        (expression_list (table_constructor) @table_node)
-        (#eq? @var_name "{}")
-      )
-    )
-    "#
-  );
 
-  const TABLE_QUERY: &str = indoc!(
-    r#"
-    (field
-      name: (identifier) @field_name
-      value: (_) @field_value
-      (#any-of? @field_name {})
-    )
-    "#
-  );
-
-  let mut parser = Parser::new();
-  parser.set_language(&tree_sitter_lua::LANGUAGE.into())?;
+  let mut parser = LUA_PARSER.lock().unwrap();
+  parser.reset();
   let tree = parser.parse(&contents, None).ok_or(anyhow!("Could not parse file."))?;
+  let contents_bytes = contents.as_bytes();
 
-  let root_query = ROOT_QUERY.replace("{}", root_name);
-  let root_query = Query::new(&tree_sitter_lua::LANGUAGE.into(), &root_query)?;
-  let table_node_index = root_query
+  let table_name_index = ROOT_QUERY
+    .capture_index_for_name("table_name")
+    .ok_or(anyhow!("Could not find 'table_name' in query."))?;
+  let table_node_index = ROOT_QUERY
     .capture_index_for_name("table_node")
     .ok_or(anyhow!("Could not find 'table_node' in query."))?;
-  let mut cursor = QueryCursor::new();
-  let mut query_matches = cursor.matches(&root_query, tree.root_node(), contents.as_bytes());
-
-  let table_query = TABLE_QUERY.replace(
-    "{}",
-    &field_names
-      .iter()
-      .map(|name| format!(r#""{}""#, name))
-      .collect::<Vec<_>>()
-      .join(" "),
-  );
-  let table_query = Query::new(&tree_sitter_lua::LANGUAGE.into(), &table_query)?;
-  let field_name_index = table_query
-    .capture_index_for_name("field_name")
-    .ok_or(anyhow!("Could not find 'field_name' in query."))?;
-  let field_value_index = table_query
-    .capture_index_for_name("field_value")
-    .ok_or(anyhow!("Could not find 'field value' in query."))?;
+  let mut cursor = CURSOR.lock().map_err(|_| anyhow!("Could not acquire cursor lock."))?;
+  let mut query_matches = cursor.matches(&ROOT_QUERY, tree.root_node(), contents_bytes);
 
   let mut updates: Vec<(core::ops::Range<usize>, String, String)> = vec![];
 
   if let Some(query_match) = query_matches.next()
-    && let Some(capture) = query_match
-      .captures()
-      .iter()
-      .find(|capture| capture.index == table_node_index)
+    && query_match
+      .nodes_for_capture_index(table_name_index)
+      .last()
+      .is_some_and(|node| node.utf8_text(contents_bytes) == Ok(root_name))
+    && let Some(table_node) = query_match.nodes_for_capture_index(table_node_index).last()
   {
-    let table_node = capture.node;
+    let mut tree_cursor = table_node.walk();
+    let first_field = table_node
+      .children(&mut tree_cursor)
+      .find(|child| child.kind() == "field");
 
-    let mut cursor = table_node.walk();
-    let first_field = table_node.children(&mut cursor).find(|child| child.kind() == "field");
     let indentation = first_field
       .map(|node| {
         let col = node.start_position().column;
@@ -119,27 +139,26 @@ pub fn update_lua_values<F: Fn(&str) -> Result<String>>(
       })
       .unwrap_or("  ".to_string());
 
-    let mut field_cursor = QueryCursor::new();
-    let mut field_matches =
-      field_cursor
-        .set_max_start_depth(Some(1))
-        .matches(&table_query, table_node, contents.as_bytes());
+    let mut field_matches = cursor.matches(&TABLE_QUERY, table_node, contents.as_bytes());
+
+    let field_name_index = TABLE_QUERY
+      .capture_index_for_name("field_name")
+      .ok_or(anyhow!("Could not find 'field_name' in query."))?;
+    let field_value_index = TABLE_QUERY
+      .capture_index_for_name("field_value")
+      .ok_or(anyhow!("Could not find 'field value' in query."))?;
 
     while let Some(field_match) = field_matches.next() {
-      let field_name_capture = field_match
-        .captures()
-        .iter()
-        .find(|capture| capture.index == field_name_index);
-      let field_value_capture = field_match
-        .captures()
-        .iter()
-        .find(|capture| capture.index == field_value_index);
-      if let Some(field_name) = field_name_capture
-        && let Some(field_value) = field_value_capture
+      if let Some(field_name) = field_match.nodes_for_capture_index(field_name_index).last()
+        && let Some(field_value) = field_match.nodes_for_capture_index(field_value_index).last()
       {
-        let field_name = std::str::from_utf8(&contents.as_bytes()[field_name.node.byte_range()])?;
+        let field_name = field_name.utf8_text(contents_bytes)?;
+        if !field_names.contains(&field_name) {
+          continue;
+        }
+
         let updated = format_update(generate_update(field_name)?, &indentation);
-        updates.push((field_value.node.byte_range(), field_name.to_string(), updated));
+        updates.push((field_value.byte_range(), field_name.to_string(), updated));
       }
     }
 
