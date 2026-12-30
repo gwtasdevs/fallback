@@ -199,6 +199,7 @@ impl ImguiRenderLoop for RenderLoop {
     }
 
     let style = ctx.style_mut();
+    style.anti_aliased_fill = false;
     style.indent_spacing = 5.;
 
     if self.config.is_none() {
