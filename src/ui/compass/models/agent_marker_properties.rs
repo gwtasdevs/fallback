@@ -66,6 +66,7 @@ pub struct AgentMarkerProperties {
   pub border_thickness: Option<f32>,
   pub fill_color: Option<[f32; 3]>,
   pub fill_opacity: Option<f32>,
+  pub text_color: Option<[f32; 3]>,
   pub draw_priority: Option<isize>,
 }
 
@@ -89,6 +90,7 @@ impl mlua::FromLua for AgentMarkerProperties {
     let border_thickness = table.get::<Option<f32>>("border_thickness")?;
     let fill_color = table.get::<Option<u32>>("fill_color")?.map(hex_to_color);
     let fill_opacity = table.get::<Option<f32>>("fill_opacity")?;
+    let text_color = table.get::<Option<u32>>("text_color")?.map(hex_to_color);
     let draw_priority = table.get::<Option<isize>>("draw_priority")?;
 
     Ok(Self {
@@ -99,6 +101,7 @@ impl mlua::FromLua for AgentMarkerProperties {
       border_thickness,
       fill_color,
       fill_opacity,
+      text_color,
       draw_priority,
     })
   }
@@ -116,6 +119,7 @@ impl AgentMarkerProperties {
           border_opacity = {border_opacity},
           fill_color = {fill_color},
           fill_opacity = {fill_opacity},
+          text_color = {text_color},
           draw_priority = {draw_priority},
         }}
         "#
@@ -133,6 +137,7 @@ impl AgentMarkerProperties {
       fill_opacity = self
         .fill_opacity
         .map_or("nil".to_string(), |opacity| opacity.clamp(0., 1.).to_string()),
+      text_color = self.text_color.map_or("nil".to_string(), color_to_hex),
       draw_priority = self
         .draw_priority
         .map_or("nil".to_string(), |draw_priority| draw_priority.to_string()),
@@ -148,6 +153,7 @@ impl AgentMarkerProperties {
       border_thickness: with.border_thickness.or(self.border_thickness),
       fill_color: with.fill_color.or(self.fill_color),
       fill_opacity: with.fill_opacity.or(self.fill_opacity),
+      text_color: with.text_color.or(self.text_color),
       draw_priority: with.draw_priority.or(self.draw_priority),
     }
   }

@@ -24,6 +24,8 @@ pub struct Agent {
   target_agent_id_ptr: usize,
   pub agent_skill_cast_ui_message_id: usize,
   pub skill_finished_ui_message_id: usize,
+  pub show_agent_name_tag_ui_message_id: usize,
+  pub set_agent_name_tag_attributes_ui_message_id: usize,
 }
 
 impl Drop for Agent {
@@ -226,6 +228,8 @@ pub fn init(
     (change_target_fn, target_agent_id_ptr),
     agent_skill_cast_ui_message_id,
     skill_finished_ui_message_id,
+    show_agent_name_tag_ui_message_id,
+    set_agent_name_tag_attributes_ui_message_id,
   ) = parallel![
     || find_agent_array_pointer(scanner).context("Could not find agent_array pointer."),
     || find_change_target_function(scanner).context("Could not find change_target function."),
@@ -233,6 +237,9 @@ pub fn init(
       .context("Could not find agent_skill_cast ui message id."),
     || find_skill_finished_ui_message_id(scanner, ui.send_ui_message_fn)
       .context("Could not find skill_finished ui message id."),
+    || find_show_agent_name_tag_ui_message_id(scanner).context("Could not find show_agent_name_tag ui message id."),
+    || find_set_agent_name_tag_attributes_ui_message_id(scanner)
+      .context("Could not find set_agent_name_tag_attributes ui message id."),
   ]?;
 
   Ok(Agent {
@@ -246,6 +253,8 @@ pub fn init(
     target_agent_id_ptr,
     agent_skill_cast_ui_message_id,
     skill_finished_ui_message_id,
+    show_agent_name_tag_ui_message_id,
+    set_agent_name_tag_attributes_ui_message_id,
   })
 }
 
@@ -333,4 +342,12 @@ fn find_skill_finished_ui_message_id(scanner: &Scanner, send_ui_message: usize) 
     skill_finished_ui_message_id
   );
   Ok(skill_finished_ui_message_id) // 0x1000005d
+}
+
+fn find_show_agent_name_tag_ui_message_id(_scanner: &Scanner) -> Result<usize> {
+  Ok(0x10000019)
+}
+
+fn find_set_agent_name_tag_attributes_ui_message_id(_scanner: &Scanner) -> Result<usize> {
+  Ok(0x1000001b)
 }

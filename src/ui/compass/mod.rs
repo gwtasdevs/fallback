@@ -14,9 +14,16 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
   fb::{ApiMessage, compass::CompassApiMessage},
-  gw::{Gw, models::map::InstanceType},
-  ui::{Module, common::render, config::Config},
-  utils::CONFIG_PATH,
+  gw::{
+    Gw,
+    models::{map::InstanceType, ui_message::AgentNameTagUiMessage},
+  },
+  ui::{
+    Module,
+    common::{color_to_argb_number, render},
+    config::Config,
+  },
+  utils::{CONFIG_PATH, Cleanup},
 };
 use models::{marker::Marker, marker_group::MarkerGroup, shape::Shape};
 use watchers::files::watch_files;
@@ -33,6 +40,7 @@ enum CompassShift {
 
 pub struct Compass {
   // drop order is important here
+  _cleanup: Cleanup,
   _debouncer: Option<Debouncer<RecommendedWatcher>>,
   markers_root: Arc<ArcSwap<MarkerGroup>>,
   shift: CompassShift,
@@ -215,7 +223,7 @@ impl Module for Compass {
                   .build();
               }
 
-              if border_opacity > 0. {
+              if border_opacity > 0. && border_thickness > 0. {
                 draw_list
                   .add_circle(
                     position,
@@ -252,7 +260,7 @@ impl Module for Compass {
                   .build();
               }
 
-              if border_opacity > 0. {
+              if border_opacity > 0. && border_thickness > 0. {
                 draw_list
                   .add_polyline(
                     points,
@@ -291,8 +299,8 @@ impl Module for Compass {
           let shape = marker.shape.unwrap_or(Shape::default());
           let size = marker.size.unwrap_or(50.);
           let border_color = marker.border_color.unwrap_or([0., 0., 0.]);
-          let border_opacity = marker.border_opacity.unwrap_or(1.);
-          let border_thickness = marker.border_thickness.unwrap_or(1.);
+          let border_opacity = marker.border_opacity.unwrap_or(0.);
+          let border_thickness = marker.border_thickness.unwrap_or(0.);
           let fill_color = marker.fill_color.unwrap_or([0., 0., 0.]);
           let fill_opacity = marker.fill_opacity.unwrap_or(1.);
 
@@ -303,20 +311,25 @@ impl Module for Compass {
               .map(|[x, y]| transform(agent_x + size * x, agent_y + size * y))
               .collect::<Vec<_>>();
 
-            draw_list
-              .add_polyline(
-                points.clone(),
-                [fill_color[0], fill_color[1], fill_color[2], fill_opacity],
-              )
-              .filled(true)
-              .build();
-            draw_list
-              .add_polyline(
-                points,
-                [border_color[0], border_color[1], border_color[2], border_opacity],
-              )
-              .thickness(border_thickness)
-              .build();
+            if fill_opacity > 0. {
+              draw_list
+                .add_polyline(
+                  points.clone(),
+                  [fill_color[0], fill_color[1], fill_color[2], fill_opacity],
+                )
+                .filled(true)
+                .build();
+            }
+
+            if border_opacity > 0. && border_thickness > 0. {
+              draw_list
+                .add_polyline(
+                  points,
+                  [border_color[0], border_color[1], border_color[2], border_opacity],
+                )
+                .thickness(border_thickness)
+                .build();
+            }
           };
 
           match shape {
@@ -324,22 +337,27 @@ impl Module for Compass {
               let position = transform(agent_x, agent_y);
               let size = size * scale;
 
-              draw_list
-                .add_circle(
-                  position,
-                  size,
-                  [fill_color[0], fill_color[1], fill_color[2], fill_opacity],
-                )
-                .filled(true)
-                .build();
-              draw_list
-                .add_circle(
-                  position,
-                  size,
-                  [border_color[0], border_color[1], border_color[2], border_opacity],
-                )
-                .thickness(border_thickness)
-                .build();
+              if fill_opacity > 0. {
+                draw_list
+                  .add_circle(
+                    position,
+                    size,
+                    [fill_color[0], fill_color[1], fill_color[2], fill_opacity],
+                  )
+                  .filled(true)
+                  .build();
+              }
+
+              if border_opacity > 0. && border_thickness > 0. {
+                draw_list
+                  .add_circle(
+                    position,
+                    size,
+                    [border_color[0], border_color[1], border_color[2], border_opacity],
+                  )
+                  .thickness(border_thickness)
+                  .build();
+              }
             }
             Shape::Square => draw_polyline_shape(models::shape::SQUARE),
             Shape::Teardrop => draw_polyline_shape(models::shape::TEARDROP),
@@ -466,7 +484,6 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
     lua.clone(),
     markers_root_path.clone(),
   )));
-  let markers_root_ref = markers_root.clone();
 
   let (sender, on_file_event) = tokio::sync::watch::channel(());
   let mut debouncer = new_debouncer(Duration::from_millis(500), move |result| match result {
@@ -480,6 +497,28 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
   debouncer.watcher().watch(&markers_path, RecursiveMode::Recursive)?;
   log::debug!("File watcher initialized.");
 
+  let markers_root_ref = markers_root.clone();
+  let hook_id = gw.ui.register_send_ui_message_hooks::<AgentNameTagUiMessage>(
+    vec![
+      gw.agent.show_agent_name_tag_ui_message_id,
+      gw.agent.set_agent_name_tag_attributes_ui_message_id,
+    ],
+    move |message| {
+      let agent_id = unsafe { (&raw const (*message).agent_id).read_unaligned() };
+      let mut markers = markers_root_ref.load().resolve_agent_markers(agent_id);
+      markers.sort_by_key(|marker| marker.draw_priority.unwrap_or(0));
+
+      if let Some(text_color) = markers.into_iter().filter_map(|marker| marker.text_color).next_back() {
+        unsafe {
+          let text_color_ptr = &raw const (*message).text_color as *mut u32;
+          let [r, g, b] = text_color;
+          text_color_ptr.write_unaligned(color_to_argb_number([1., r, g, b]));
+        }
+      }
+    },
+  );
+
+  let markers_root_ref = markers_root.clone();
   let _cancel_guard = cancel_token.clone().drop_guard();
   tokio::spawn(async move {
     let mut set = tokio::task::JoinSet::new();
@@ -495,7 +534,11 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
     set.shutdown().await;
   });
 
+  let gw_ref = gw.clone();
   Ok(Compass {
+    _cleanup: Cleanup::new(move || {
+      gw_ref.ui.deregister_send_ui_message_hook(&hook_id);
+    }),
     _debouncer: Some(debouncer),
     markers_root,
     shift: CompassShift::None,

@@ -13,6 +13,20 @@ pub fn color_to_hex(color: [f32; 3]) -> String {
   format!("0x{:02x}{:02x}{:02x}", red, green, blue)
 }
 
+pub fn color_to_argb_number(color: [f32; 4]) -> u32 {
+  let alpha = if color[0].is_nan() { 0. } else { color[0] };
+  let red = if color[1].is_nan() { 0. } else { color[1] };
+  let green = if color[2].is_nan() { 0. } else { color[2] };
+  let blue = if color[3].is_nan() { 0. } else { color[3] };
+
+  let alpha = (alpha * 255.).round().clamp(0., 255.) as u32;
+  let red = (red * 255.).round().clamp(0., 255.) as u32;
+  let green = (green * 255.).round().clamp(0., 255.) as u32;
+  let blue = (blue * 255.).round().clamp(0., 255.) as u32;
+
+  alpha << 24 | red << 16 | green << 8 | blue
+}
+
 pub fn hex_to_color(hex: u32) -> [f32; 3] {
   let r = (hex >> 16) & 0xFF;
   let g = (hex >> 8) & 0xFF;
@@ -54,4 +68,16 @@ pub fn decode_unique_item_id(encoded: &str) -> Result<(u32, Vec<u32>)> {
     .collect::<Result<Vec<_>>>()?;
 
   Ok((model_id, modifiers))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn test_color_to_number() {
+    assert_eq!(color_to_argb_number([1., 1., 1., 1.]), 0xffffffff);
+    assert_eq!(color_to_argb_number([0., 0., 0., 0.]), 0x00000000);
+    assert_eq!(color_to_argb_number([1., 0.5, 0., 1.]), 0xff8000ff);
+  }
 }

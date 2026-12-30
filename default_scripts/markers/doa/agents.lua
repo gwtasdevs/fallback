@@ -11,10 +11,13 @@ marker_group = {
           return {}
         end
 
+        local color = agent.weapon_type == WeaponType.None and agent.is_in_combat and 0xFFFF3B or 0xFFDC00
+
         return {
           draw_priority = agent.weapon_type == WeaponType.None and 1 or 0,
           shape = agent.weapon_type == WeaponType.None and Shape.Teardrop or Shape.Square,
-          fill_color = agent.weapon_type == WeaponType.None and agent.is_in_combat and 0xFFFF3B or 0xFFDC00,
+          fill_color = color,
+          text_color = color,
         }
       end,
       when = function(agent_id)
