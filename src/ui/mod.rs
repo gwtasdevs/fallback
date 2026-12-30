@@ -13,6 +13,7 @@ use hudhook::{
   ImguiRenderLoop, RenderContext,
   imgui::{self, FontConfig, FontGlyphRanges, FontSource, TextureId},
 };
+use mlua::state::{GcGenParams, GcMode};
 use strum::IntoEnumIterator;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
@@ -516,6 +517,7 @@ async fn sync_modules(
   log::debug!("GW API initialized.");
 
   let lua = init_lua(fb.clone(), gw.clone());
+  lua.gc_set_mode(GcMode::Generational(GcGenParams::default()));
   log::debug!("Lua initialized.");
 
   let cancel_token_ref = cancel_token.clone();

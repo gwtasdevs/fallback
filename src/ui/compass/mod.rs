@@ -177,14 +177,14 @@ impl Module for Compass {
         let markers_root = self.markers_root.load();
 
         // static markers
-        let mut markers = markers_root.resolve_static_markers();
-        markers.sort_by_key(|&marker| match marker {
+        let mut static_markers = markers_root.resolve_static_markers();
+        static_markers.sort_by_key(|&marker| match marker {
           Marker::Circle { draw_priority, .. } => draw_priority.unwrap_or(0),
           Marker::Line { draw_priority, .. } => draw_priority.unwrap_or(0),
           _ => 0,
         });
 
-        for marker in markers {
+        for marker in static_markers {
           match marker {
             Marker::Circle {
               x,
@@ -461,16 +461,17 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
   let markers_path = CONFIG_PATH.join("markers");
   std::fs::create_dir_all(&markers_path)?;
 
+  let markers_root_path = markers_path.join("_.lua");
   let markers_root = Arc::new(ArcSwap::from_pointee(MarkerGroup::new(
     lua.clone(),
-    markers_path.join("_.lua"),
+    markers_root_path.clone(),
   )));
-  let markers_root_ref = Arc::clone(&markers_root);
+  let markers_root_ref = markers_root.clone();
 
-  let (tx, on_file_event) = tokio::sync::mpsc::unbounded_channel();
+  let (sender, on_file_event) = tokio::sync::watch::channel(());
   let mut debouncer = new_debouncer(Duration::from_millis(500), move |result| match result {
-    Ok(events) => {
-      let _ = tx.send(events);
+    Ok(_) => {
+      sender.send_replace(());
     }
     Err(err) => {
       log::warn!("File watcher sent an error: {:?}.", err);
@@ -483,7 +484,12 @@ pub fn init(gw: Arc<Gw>, lua: mlua::Lua, cancel_token: CancellationToken) -> Res
   tokio::spawn(async move {
     let mut set = tokio::task::JoinSet::new();
 
-    set.spawn(watch_files(Arc::clone(&markers_root_ref), lua.clone(), on_file_event));
+    set.spawn(watch_files(
+      markers_root_ref,
+      lua.clone(),
+      on_file_event,
+      markers_root_path,
+    ));
 
     cancel_token.cancelled().await;
     set.shutdown().await;
