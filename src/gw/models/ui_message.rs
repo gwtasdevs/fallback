@@ -102,6 +102,17 @@ pub struct SkillFinishedUiMessage {
   /* 0010 */
 }
 
+#[repr(C, packed)]
+pub struct AgentNameTagUiMessage {
+  /* 0000 */ pub agent_id: u32,
+  /* 0004 */ _unknown0: [u8; 0x8],
+  /* 000c */ name_encoded: *const u16,
+  /* 0010 */ _unknown1: [u8; 0x4],
+  /* 0014 */ pub text_color: u32,
+  /* 0018 */ _unknown2: [u8; 0x14],
+  /* 002c */
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -112,5 +123,6 @@ mod tests {
     assert_eq!(std::mem::size_of::<MapTravelUiMessage>(), 0x10);
     assert_eq!(std::mem::size_of::<SkillActivatedUiMessage>(), 0x10);
     assert_eq!(std::mem::size_of::<SkillFinishedUiMessage>(), 0x10);
+    assert_eq!(std::mem::size_of::<AgentNameTagUiMessage>(), 0x2c);
   }
 }

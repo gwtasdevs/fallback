@@ -8,7 +8,6 @@ marker_group = {
       properties = {
         shape = Shape.Teardrop,
         size = 50,
-        border_opacity = 0.25,
       },
       when = function(agent_id)
         return gw.agent.get_agent(agent_id) --[[@as boolean]]
@@ -21,7 +20,6 @@ marker_group = {
       properties = {
         shape = Shape.Square,
         size = 40,
-        border_opacity = 0,
         fill_color = 0x0000C8,
       },
       when = function(agent_id)

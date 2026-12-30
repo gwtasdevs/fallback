@@ -69,10 +69,11 @@ fn get_annotations() -> Result<String> {
       ---@field shape Shape? -- Default: Shape.Teardrop.
       ---@field size number? -- Default: 50.
       ---@field border_color number? -- Default: 0x000000.
-      ---@field border_opacity number? -- Default: 1.
-      ---@field border_thickness number? -- Default: 1.
+      ---@field border_opacity number? -- Default: 0.
+      ---@field border_thickness number? -- Default: 0.
       ---@field fill_color number? -- Default: 0x000000.
       ---@field fill_opacity number? -- Default: 1.
+      ---@field text_color number? -- If set, changes the color of the agent's name.
       ---@field draw_priority integer? -- Markers with higher draw priority are drawn on top of markers with lower draw priority. Default: 0.
 
       --- Overrides properties for the specified channel. When an agent marker is drawn with that channel, it will inherit properties from all overrides that match.
