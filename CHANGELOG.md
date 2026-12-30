@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/gwtasdevs/fallback/compare/fallback-v0.5.1...fallback-v0.6.0) (2026-12-30)
+
+
+### Features
+
+* overlays ([#64](https://github.com/gwtasdevs/fallback/issues/64)) ([cb78e51](https://github.com/gwtasdevs/fallback/commit/cb78e5180c1abc7539f0640fd26d164a3f2fabf2))
+* splits ([#70](https://github.com/gwtasdevs/fallback/issues/70)) ([dc02849](https://github.com/gwtasdevs/fallback/commit/dc02849d6b0ba21713d84c8045f81c19ccbb29b2))
+* **ui/compass:** allow changing the color of agent names ([#79](https://github.com/gwtasdevs/fallback/issues/79)) ([0ae7f4c](https://github.com/gwtasdevs/fallback/commit/0ae7f4c35a0c2c8cd7c87afb122e9f33fad18215))
+
+
+### Bug Fixes
+
+* memory leak ([#78](https://github.com/gwtasdevs/fallback/issues/78)) ([b24541f](https://github.com/gwtasdevs/fallback/commit/b24541f76647f61d70cc592eb0d222d23d727e39))
+* migrate to serde_saphyr ([#67](https://github.com/gwtasdevs/fallback/issues/67)) ([0495261](https://github.com/gwtasdevs/fallback/commit/049526170545d721c07e6271684f40f0e42cd433))
+
 ## [0.5.1](https://github.com/gwtasdevs/fallback/compare/fallback-v0.5.0...fallback-v0.5.1) (2026-12-18)
 
 
